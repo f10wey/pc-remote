@@ -10,7 +10,18 @@ import android.content.pm.PackageInstaller;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.wifi.WifiManager;
+import android.app.DownloadManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.Environment;
+import android.speech.RecognizerIntent;
+import android.webkit.ValueCallback;
 import android.os.Bundle;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -72,6 +83,54 @@ public class MainActivity extends Activity {
     private boolean fullscreen = false;
     private boolean keepOn = true;
 
+    private static final int REQ_VOICE = 11, REQ_FILE = 12;
+    private ValueCallback<Uri[]> fileCallback;
+
+    // ---- аэромышь: гироскоп ----
+    private SensorManager sensors;
+    private float gx, gy, gz;
+    private long lastTs, lastSend;
+    private final SensorEventListener gyroListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            if (lastTs != 0) {
+                float dt = (e.timestamp - lastTs) / 1e9f;
+                if (dt > 0 && dt < 0.1f) {
+                    gx += e.values[0] * dt;
+                    gy += e.values[1] * dt;
+                    gz += e.values[2] * dt;
+                }
+            }
+            lastTs = e.timestamp;
+            long now = System.currentTimeMillis();
+            if (now - lastSend >= 12) {
+                lastSend = now;
+                final String js = "window.onGyro && window.onGyro(" + gx + "," + gy + "," + gz + ")";
+                gx = gy = gz = 0;
+                web.evaluateJavascript(js, null);
+            }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
+
+    private void setGyro(boolean on) {
+        if (sensors == null) sensors = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        if (sensors == null) return;
+        sensors.unregisterListener(gyroListener);
+        if (on) {
+            Sensor g = sensors.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+            if (g == null) {
+                Toast.makeText(this, "В телефоне нет гироскопа", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            lastTs = 0;
+            sensors.registerListener(gyroListener, g, SensorManager.SENSOR_DELAY_GAME);
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -85,7 +144,26 @@ public class MainActivity extends Activity {
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setCacheMode(WebSettings.LOAD_NO_CACHE);
 
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                if (fileCallback != null) fileCallback.onReceiveValue(null);
+                fileCallback = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Выбери файлы"), REQ_FILE);
+                } catch (Exception e) {
+                    fileCallback = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+        web.setDownloadListener((url, ua, disposition, mime, len) ->
+                startDownload(url, android.webkit.URLUtil.guessFileName(url, disposition, mime)));
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
@@ -118,6 +196,70 @@ public class MainActivity extends Activity {
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState);
         else web.loadUrl(LAUNCHER);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_VOICE) {
+            String text = "";
+            if (res == RESULT_OK && data != null) {
+                java.util.ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty()) text = r.get(0);
+            }
+            callJs("onVoice", JSONObject.quote(text));
+        } else if (req == REQ_FILE && fileCallback != null) {
+            Uri[] result = null;
+            if (res == RESULT_OK && data != null) {
+                if (data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    result = new Uri[n];
+                    for (int i = 0; i < n; i++) result[i] = data.getClipData().getItemAt(i).getUri();
+                } else if (data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                }
+            }
+            fileCallback.onReceiveValue(result);
+            fileCallback = null;
+        }
+    }
+
+    private void startDownload(String url, String name) {
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(url));
+            r.setTitle(name);
+            r.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            r.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "PC Remote/" + name);
+            dm.enqueue(r);
+            Toast.makeText(this, "Скачиваю в «Загрузки/PC Remote»", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось скачать: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showNotification(String title, String text) {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 21);
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.createNotificationChannel(new NotificationChannel("pc", "Уведомления с ПК", NotificationManager.IMPORTANCE_HIGH));
+        }
+        android.app.Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new android.app.Notification.Builder(this, "pc")
+                : new android.app.Notification.Builder(this);
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        b.setSmallIcon(android.R.drawable.stat_notify_chat)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setStyle(new android.app.Notification.BigTextStyle().bigText(text))
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE));
+        nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
     }
 
     @Override
@@ -198,6 +340,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (sensors != null) sensors.unregisterListener(gyroListener);
         web.onPause();
     }
 
@@ -226,7 +369,46 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void open(String url) {
+            try {
+                Uri u = Uri.parse(url);
+                prefs.edit()
+                        .putString("last_base", u.getScheme() + "://" + u.getHost() + ":" + u.getPort())
+                        .putString("last_pin", u.getQueryParameter("pin"))
+                        .apply();
+                RemoteWidget.refreshAll(MainActivity.this);
+            } catch (Exception ignored) {
+            }
             runOnUiThread(() -> web.loadUrl(url));
+        }
+
+        @JavascriptInterface
+        public void gyro(boolean on) {
+            runOnUiThread(() -> setGyro(on));
+        }
+
+        @JavascriptInterface
+        public void voice() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори — текст напечатается на ПК");
+                try {
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Голосовой ввод недоступен (нужно приложение Google)", Toast.LENGTH_LONG).show();
+                    callJs("onVoice", "\"\"");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void download(String url, String name) {
+            runOnUiThread(() -> startDownload(url, name));
+        }
+
+        @JavascriptInterface
+        public void notify(String title, String text) {
+            runOnUiThread(() -> showNotification(title, text));
         }
 
         @JavascriptInterface

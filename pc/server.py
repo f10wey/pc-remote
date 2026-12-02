@@ -44,6 +44,8 @@ if sys.platform == "win32":
             pass
 
 from aiohttp import web, WSMsgType
+
+import features
 from pynput.keyboard import Controller as KeyboardController, Key, KeyCode
 from pynput.mouse import Controller as MouseController, Button
 
@@ -92,6 +94,14 @@ def load_config():
 
 
 CFG = load_config()
+
+
+def get_config():
+    return CFG
+
+
+def save_config(cfg):
+    CONFIG_PATH.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
 
 UPDATE_REPO = "f10wey/pc-remote"   # откуда брать обновления (GitHub Releases)
 try:
@@ -252,8 +262,16 @@ class Conn:
     def __init__(self):
         self.rx = self.ry = 0.0
         self.held = set()
+        self.audio = None
+        self.gamepad = None
 
     def release_all(self):
+        if self.audio:
+            self.audio.stop()
+            self.audio = None
+        if self.gamepad:
+            self.gamepad.release()
+            self.gamepad = None
         for b in list(self.held):
             try:
                 mouse.release(BUTTONS[b])
@@ -326,12 +344,30 @@ async def live_loop(ws, fps, w, q):
         while not ws.closed:
             t0 = loop.time()
             data = await asyncio.to_thread(grab_jpeg, w, q)
-            await ws.send_bytes(data)
+            await ws.send_bytes(b"\x01" + data)
             await asyncio.sleep(max(0.0, period - (loop.time() - t0)))
     except asyncio.CancelledError:
         raise
     except Exception as e:
         print("screen error:", e)
+
+
+CLIENTS = set()
+
+
+def check_pin(request):
+    """'ok' | 'bad' | 'locked'. После 5 ошибок с одного IP — пауза 60 секунд."""
+    peer = request.remote
+    n, until = _fails.get(peer, (0, 0.0))
+    if until > time.time():
+        return "locked"
+    if not secrets.compare_digest(request.query.get("pin", ""), PIN):
+        n += 1
+        _fails[peer] = (0, time.time() + 60) if n >= 5 else (n, 0.0)
+        print(f"[!] неверный PIN от {peer}")
+        return "bad"
+    _fails.pop(peer, None)
+    return "ok"
 
 
 async def ws_handler(request):
@@ -344,17 +380,11 @@ async def ws_handler(request):
         except OSError:
             pass
     peer = request.remote
-    n, until = _fails.get(peer, (0, 0.0))
-    if until > time.time():
-        await ws.close(code=4029, message=b"too many attempts")
+    auth = check_pin(request)
+    if auth != "ok":
+        await ws.close(code=4029 if auth == "locked" else 4003, message=auth.encode())
         return ws
-    if not secrets.compare_digest(request.query.get("pin", ""), PIN):
-        n += 1
-        _fails[peer] = (0, time.time() + 60) if n >= 5 else (n, 0.0)
-        print(f"[!] неверный PIN от {peer}")
-        await ws.close(code=4003, message=b"bad pin")
-        return ws
-    _fails.pop(peer, None)
+    CLIENTS.add(ws)
 
     print(f"[+] подключился {peer}")
     conn = Conn()
@@ -381,6 +411,15 @@ async def ws_handler(request):
                     q = min(max(int(m.get("q", 60)), 20), 90)
                     live_task = asyncio.create_task(live_loop(ws, fps, w, q))
                 continue
+            if m.get("t") in features.HANDLED:
+                try:
+                    reply = await features.handle(m["t"], m, ws, conn)
+                    if reply:
+                        await ws.send_json(reply)
+                except Exception as e:
+                    print("feature error:", m.get("t"), e)
+                    await ws.send_json({"t": "error", "s": str(e)[:200]})
+                continue
             if m.get("t") == "ping":
                 await ws.send_json({"t": "pong", "ts": m.get("ts")})
                 continue
@@ -398,6 +437,7 @@ async def ws_handler(request):
             except Exception as e:
                 print("error:", e)
     finally:
+        CLIENTS.discard(ws)
         if live_task:
             live_task.cancel()
         conn.release_all()
@@ -407,6 +447,79 @@ async def ws_handler(request):
 
 async def index(request):
     return web.FileResponse(HERE / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+STATIC_EXT = {".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml"}
+
+
+async def static(request):
+    name = os.path.basename(request.match_info["name"])
+    path = HERE / name
+    if path.suffix not in STATIC_EXT or not path.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(path, headers={"Cache-Control": "no-cache", "Content-Type": STATIC_EXT[path.suffix]})
+
+
+def _require_pin(request):
+    auth = check_pin(request)
+    if auth == "locked":
+        raise web.HTTPTooManyRequests(text="too many attempts")
+    if auth != "ok":
+        raise web.HTTPForbidden(text="bad pin")
+
+
+async def upload(request):
+    """Файл с телефона: POST /upload?pin=..&name=.. , тело — содержимое файла."""
+    _require_pin(request)
+    name = features.safe_name(request.query.get("name", "file"))
+    dest = features.unique_path(features.UPLOAD_DIR, name)
+    size = 0
+    with open(dest, "wb") as f:
+        async for chunk in request.content.iter_chunked(1 << 16):
+            f.write(chunk)
+            size += len(chunk)
+    print(f"[file] принят {dest.name} ({size} байт)")
+    return web.json_response({"ok": True, "name": dest.name, "path": str(dest), "size": size},
+                             headers={"Access-Control-Allow-Origin": "*"})
+
+
+async def download(request):
+    _require_pin(request)
+    path = Path(request.query.get("path", ""))
+    if not path.is_file():
+        raise web.HTTPNotFound(text="file not found")
+    from urllib.parse import quote
+    return web.FileResponse(path, headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(path.name)}"})
+
+
+async def api_cmd(request):
+    """Простые команды для виджета: /api/cmd?pin=..&t=key&k=media_play_pause"""
+    _require_pin(request)
+    m = dict(request.query)
+    m.pop("pin", None)
+    if m.get("t") in ("key", "combo", "power", "click", "type"):
+        if m.get("t") == "combo":
+            m["k"] = m.get("k", "").split("+")
+        handle(Conn(), m)
+        return web.json_response({"ok": True})
+    raise web.HTTPBadRequest(text="unsupported")
+
+
+async def api_notify(request):
+    """Уведомление на телефон: POST /api/notify?pin=..  {"title": "...", "text": "..."}"""
+    _require_pin(request)
+    try:
+        data = await request.json()
+    except Exception:
+        data = {"text": await request.text()}
+    msg = {"t": "notify", "title": str(data.get("title", NAME))[:100], "text": str(data.get("text", ""))[:500]}
+    for c in list(CLIENTS):
+        try:
+            await c.send_json(msg)
+        except Exception:
+            pass
+    return web.json_response({"ok": True, "delivered": len(CLIENTS)})
 
 
 async def info(request):
@@ -482,9 +595,12 @@ def apply_update(url):
         raise RuntimeError("в архиве нет server.py")
     old_req = (HERE / "requirements.txt").read_bytes() if (HERE / "requirements.txt").exists() else b""
     for f in src.iterdir():
-        if f.name in ("config.json",) or f.is_dir():
+        if f.name in ("config.json",):
             continue
-        shutil.copy2(f, HERE / f.name)
+        if f.is_dir():
+            shutil.copytree(f, HERE / f.name, dirs_exist_ok=True)
+        else:
+            shutil.copy2(f, HERE / f.name)
     if (HERE / "requirements.txt").read_bytes() != old_req:
         subprocess.run([sys.executable, "-m", "pip", "install", "-q", "-r", str(HERE / "requirements.txt")],
                        creationflags=0x08000000 if sys.platform == "win32" else 0)  # без окна
@@ -523,10 +639,15 @@ def phone_url():
 
 
 async def serve(stop_event: asyncio.Event):
-    app = web.Application()
+    app = web.Application(client_max_size=1 << 20)
     app.router.add_get("/", index)
     app.router.add_get("/ws", ws_handler)
     app.router.add_get("/info", info)
+    app.router.add_get("/static/{name}", static)
+    app.router.add_post("/upload", upload)
+    app.router.add_get("/download", download)
+    app.router.add_get("/api/cmd", api_cmd)
+    app.router.add_post("/api/notify", api_notify)
     runner = web.AppRunner(app)
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", PORT)
@@ -600,6 +721,8 @@ def run_tray(stop):
 
 
 def main():
+    features.setup(get_config=get_config, save_config=save_config, combo=combo, type_text=type_text,
+                   resolve_key=resolve_key, kb=kb, mouse=mouse, Button=Button)
     console = "--console" in sys.argv or not HAVE_TRAY
     if "--wait-port" in sys.argv:  # после обновления ждём, пока старый процесс освободит порт
         for _ in range(30):

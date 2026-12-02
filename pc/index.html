@@ -15,6 +15,7 @@
     --green:#34d399; --red:#f87171; --yellow:#fbbf24;
     --r:18px; --ease:cubic-bezier(.2,.8,.2,1);
   }
+  [hidden]{display:none!important}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none;overflow:hidden}
   body{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
@@ -42,7 +43,7 @@
 
   /* ---------- навигация ---------- */
   nav{display:flex;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:var(--s1);border-top:1px solid var(--line)}
-  nav button{flex:1;border:0;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;padding:6px 0;border-radius:14px;transition:color .2s,background .2s}
+  nav button{flex:1;min-width:0;border:0;background:none;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;padding:6px 0;border-radius:14px;transition:color .2s,background .2s}
   nav button.active{color:var(--txt);background:var(--s2)}
   nav button.active svg{color:var(--acc)}
 
@@ -146,6 +147,117 @@
   .sw i::after{content:"";position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s var(--ease)}
   .sw input:checked+i{background:var(--acc)}
   .sw input:checked+i::after{transform:translateX(18px)}
+  .muted{color:var(--mute);font-size:13px}
+  .help{color:var(--dim);font-size:13px;line-height:1.55}
+  .help b{color:var(--txt)} .help code{background:var(--s2);padding:2px 6px;border-radius:6px;font-size:12px}
+  .link{border:0;background:none;color:var(--acc);font-size:14px;padding:6px}
+  .chips{display:flex;gap:6px;overflow-x:auto;margin:0 -12px;padding:0 12px}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:1px solid var(--line);background:var(--s1);border-radius:999px;padding:7px 12px;font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+  .chip svg{width:16px;height:16px}
+  .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .chip:active{transform:scale(.95)}
+  .micbtn{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:12px;border:0;background:var(--s3);color:var(--dim);display:flex;align-items:center;justify-content:center}
+  .micbtn.on{background:var(--red);color:#fff;animation:pulse 1s infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 8px rgba(248,113,113,.2)}}
+  /* меню и панели */
+  .menu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .menu button{border:1px solid var(--line);background:var(--s1);border-radius:var(--r);padding:14px;text-align:left;display:flex;flex-direction:column;gap:4px;transition:transform .1s var(--ease)}
+  .menu button:active{transform:scale(.97)}
+  .menu button svg{width:38px;height:38px;padding:8px;border-radius:12px;background:color-mix(in srgb,var(--c) 18%,transparent);color:var(--c);margin-bottom:6px}
+  .menu b{font-size:15px}.menu small{color:var(--mute);font-size:12px}
+  .panel{display:none;flex-direction:column;gap:10px}
+  .panel.show{display:flex}
+  .phead{display:flex;align-items:center;gap:10px;position:sticky;top:-2px;background:var(--bg);padding:2px 0 6px;z-index:2}
+  .phead b{flex:1;font-size:18px}
+  .volrow{display:flex;align-items:center;gap:12px}
+  .volrow input{flex:1}
+  .volrow span:last-child{min-width:34px;text-align:right;color:var(--dim);font-variant-numeric:tabular-nums;font-size:13px}
+  .vmute{width:40px;height:40px;border:0;border-radius:12px;background:var(--s2);display:flex;align-items:center;justify-content:center}
+  .vmute.on{color:var(--red)}
+  .app{padding:8px 0;border-top:1px solid var(--line)}
+  .app:first-child{border-top:0}
+  .app .an{font-size:13.5px;margin-bottom:4px;display:flex;justify-content:space-between}
+  .app .an small{color:var(--mute)}
+  /* свои кнопки */
+  .ubtns{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+  .ub{border:0;border-radius:var(--r);min-height:84px;padding:12px;color:#fff;text-align:left;display:flex;flex-direction:column;justify-content:space-between;background:var(--c,#232733);box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);position:relative;transition:transform .1s var(--ease)}
+  .ub:active{transform:scale(.96)}
+  .ub b{font-size:15px}.ub small{opacity:.75;font-size:11.5px}
+  .ubtns.edit .ub::after{content:"✎";position:absolute;right:10px;top:8px;font-size:16px}
+  /* файлы */
+  .roots{display:flex;gap:6px;overflow-x:auto;margin:0 -12px 8px;padding:0 12px}
+  .roots::-webkit-scrollbar{display:none}
+  .crumbs{font-size:12px;color:var(--mute);margin:4px 2px 6px;word-break:break-all}
+  .fi{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line)}
+  .fi .fic{width:34px;height:34px;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;flex:none;color:var(--dim)}
+  .fi .fic.d{color:var(--yellow)}
+  .fi .fn{flex:1;min-width:0}
+  .fi .fn b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .fi .fn small{color:var(--mute);font-size:12px}
+  .fi .fa{width:38px;height:38px;border:0;border-radius:10px;background:var(--s2);display:flex;align-items:center;justify-content:center;color:var(--dim)}
+  .up{margin-top:8px;font-size:13px}
+  .up .bar{height:5px;border-radius:3px;background:var(--s3);margin-top:4px;overflow:hidden}
+  .up .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+  /* система */
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .st{background:var(--s1);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+  .st.wide{grid-column:span 2}
+  .st small{color:var(--mute);font-size:12px;display:block}
+  .st b{font-size:24px;font-variant-numeric:tabular-nums;display:block;margin:2px 0 6px}
+  .st .meter{height:6px;border-radius:3px;background:var(--s3);overflow:hidden}
+  .st .meter i{display:block;height:100%;border-radius:3px;background:var(--acc);transition:width .5s var(--ease)}
+  .st .sub{font-size:12px;color:var(--dim);margin-top:6px}
+  .cores{display:flex;gap:3px;align-items:flex-end;height:36px;margin-top:8px}
+  .cores i{flex:1;background:var(--acc);border-radius:2px;min-height:2px;transition:height .5s var(--ease);opacity:.85}
+  /* процессы */
+  .pr{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line)}
+  .pr .pn{flex:1;min-width:0}
+  .pr .pn b{display:block;font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pr .pn small{color:var(--mute);font-size:12px}
+  .pr button{width:38px;height:38px;border:0;border-radius:10px;background:rgba(248,113,113,.12);color:#fca5a5;display:flex;align-items:center;justify-content:center}
+  .timerbox{display:flex;align-items:center;gap:10px;background:var(--s2);border-radius:14px;padding:10px 12px;margin-bottom:10px}
+  .timerbox b{font-size:26px;font-variant-numeric:tabular-nums}
+  .timerbox span{flex:1;color:var(--dim);font-size:13px}
+  /* геймпад */
+  .gphero{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:20px 14px}
+  .gphero .gpicon svg{width:64px;height:64px;color:var(--acc)}
+  .gphero b{font-size:17px}.gphero span{color:var(--dim);font-size:13px;margin-bottom:6px}
+  .gpmode{font-size:14px;line-height:1.5;color:var(--dim)}
+  #gpv{position:fixed;inset:0;z-index:60;background:radial-gradient(circle at 50% 120%,#1a2240,#0b0d12 70%);display:none;touch-action:none;overflow:hidden}
+  #gpv.show{display:block}
+  .gb{position:absolute;border:0;color:#cbd5e1;background:var(--s2);font-weight:700;box-shadow:inset 0 -3px 0 rgba(0,0,0,.35);transition:transform .05s,background .05s;touch-action:none}
+  .gb.on{transform:scale(.92);background:var(--acc);color:#fff}
+  .gb.trig{width:16vw;height:11vh;border-radius:14px 14px 8px 8px}
+  .gb.bump{width:16vw;height:10vh;border-radius:8px}
+  .stick{position:absolute;width:38vh;height:38vh;border-radius:50%;background:radial-gradient(circle,#1b2030,#141823);border:2px solid var(--line);touch-action:none}
+  .stick i{position:absolute;left:50%;top:50%;width:44%;height:44%;margin:-22% 0 0 -22%;border-radius:50%;background:linear-gradient(145deg,#3a4256,#272d3c);box-shadow:0 6px 18px rgba(0,0,0,.5);pointer-events:none}
+  .stick.on{border-color:var(--acc)}
+  .dpad{position:absolute;width:30vh;height:30vh}
+  .dpad .gb{width:33%;height:33%;border-radius:10px;font-size:3.4vh;position:absolute}
+  .dpad [data-gb=up]{left:33.5%;top:0}.dpad [data-gb=down]{left:33.5%;bottom:0}
+  .dpad [data-gb=left]{left:0;top:33.5%}.dpad [data-gb=right]{right:0;top:33.5%}
+  .abxy{position:absolute;width:40vh;height:40vh}
+  .abxy .gb{width:36%;height:36%;border-radius:50%;font-size:4.5vh;position:absolute}
+  .abxy .y{left:32%;top:0;color:#facc15}.abxy .a{left:32%;bottom:0;color:#4ade80}
+  .abxy .x{left:0;top:32%;color:#60a5fa}.abxy .b{right:0;top:32%;color:#f87171}
+  .gpmid{position:absolute;left:50%;top:6vh;transform:translateX(-50%);display:flex;gap:2.5vw}
+  .gpmid .gb{position:static;width:12vh;height:9vh;border-radius:999px;font-size:3.5vh}
+  .gpexit{position:absolute;left:50%;bottom:4vh;transform:translateX(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.06);color:var(--dim);display:flex;align-items:center;justify-content:center}
+  .gpbadge{position:absolute;left:50%;top:18vh;transform:translateX(-50%);font-size:12px;color:var(--mute)}
+  /* лист редактирования */
+  .sheet-bg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
+  .sheet-bg.show{display:flex}
+  .sheet{background:var(--s1);width:100%;max-width:560px;border-radius:22px 22px 0 0;padding:16px 16px calc(18px + env(safe-area-inset-bottom));max-height:88vh;overflow-y:auto;animation:up .25s var(--ease)}
+  @keyframes up{from{transform:translateY(40px);opacity:.5}}
+  .sheet h3{margin:0 0 10px;font-size:18px}
+  .sheet label{display:block;color:var(--dim);font-size:13px;margin:10px 2px 5px}
+  .sheet .seg button{font-size:12px}
+  .swatches{display:flex;gap:8px;flex-wrap:wrap}
+  .swatches i{width:34px;height:34px;border-radius:10px;border:2px solid transparent}
+  .swatches i.on{border-color:#fff}
+  #fsv{overflow:hidden}
+  #fsimg{transform-origin:0 0}
   .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--s3);color:var(--txt);padding:10px 16px;border-radius:12px;font-size:13.5px;opacity:0;transition:.25s var(--ease);pointer-events:none;z-index:99;box-shadow:0 8px 30px rgba(0,0,0,.4)}
   .toast.show{opacity:1;transform:translate(-50%,0)}
 </style>
@@ -163,6 +275,13 @@
 <main>
   <!-- МЫШЬ -->
   <section id="tab-mouse" class="tab active">
+    <div class="chips">
+      <button class="chip" id="airBtn"><span data-i="air"></span>Аэромышь</button>
+      <button class="chip" id="voiceBtn2"><span data-i="mic"></span>Голос</button>
+      <button class="chip" data-k="esc">Esc</button>
+      <button class="chip" data-c="alt+tab">Alt+Tab</button>
+      <button class="chip" data-k="enter">Enter</button>
+    </div>
     <div id="padwrap">
       <div class="pad" id="pad">
         <div class="hint" id="hint">
@@ -185,7 +304,7 @@
     <div class="typebox">
       <textarea id="kbin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
       <span class="ph2">Нажми и печатай — текст уйдёт на ПК</span>
-      <span class="kbicon" data-i="kb"></span>
+      <button class="micbtn" id="voiceBtn" data-i="mic"></button>
     </div>
     <div class="grid g4">
       <button class="key mod" data-m="ctrl">Ctrl</button>
@@ -258,60 +377,165 @@
     </div>
   </section>
 
+  <!-- ГЕЙМПАД -->
+  <section id="tab-gp" class="tab">
+    <div class="card gphero">
+      <div class="gpicon" data-i="gamepad"></div>
+      <b>Геймпад на экране телефона</b>
+      <span id="gpModeText">Проверяю режим…</span>
+      <button class="key on big" id="gpOpen" style="width:100%"><span data-i="gamepad"></span>Запустить геймпад</button>
+    </div>
+    <div class="card">
+      <h4>Режим</h4>
+      <div class="gpmode" id="gpModeBox"></div>
+      <button class="key" id="gpInstall" style="width:100%;margin-top:10px" hidden>Установить драйвер Xbox-геймпада на ПК</button>
+    </div>
+    <div class="card help">
+      <h4>Раскладка в режиме клавиатуры</h4>
+      Левый стик — <b>WASD</b>, правый стик — <b>мышь</b>, RT — ЛКМ, LT — ПКМ,
+      A — <b>Пробел</b>, B — <b>Esc</b>, X — <b>E</b>, Y — <b>Q</b>, LB/RB — <b>1/2</b>,
+      крестовина — <b>стрелки</b>, Start — <b>Enter</b>, Back — <b>Tab</b>, нажатие левого стика — <b>Shift</b>.
+    </div>
+  </section>
+
   <!-- ЕЩЁ -->
   <section id="tab-more" class="tab">
-    <div class="card">
-      <h4><span data-i="music"></span>Медиа</h4>
-      <div class="media">
-        <button class="rbtn" data-k="media_previous" data-i="prev"></button>
-        <button class="rbtn play" data-k="media_play_pause" data-i="playpause"></button>
-        <button class="rbtn" data-k="media_next" data-i="next"></button>
+    <div id="menu" class="menu">
+      <button data-panel="buttons" style="--c:#7c5cff"><span data-i="bolt"></span><b>Мои кнопки</b><small>свои действия</small></button>
+      <button data-panel="sound" style="--c:#22c55e"><span data-i="volup"></span><b>Звук</b><small>громкость, медиа</small></button>
+      <button data-panel="files" style="--c:#f59e0b"><span data-i="folder"></span><b>Файлы</b><small>передача</small></button>
+      <button data-panel="system" style="--c:#06b6d4"><span data-i="cpu"></span><b>Система</b><small>нагрузка ПК</small></button>
+      <button data-panel="procs" style="--c:#ec4899"><span data-i="list"></span><b>Процессы</b><small>диспетчер задач</small></button>
+      <button data-panel="power" style="--c:#ef4444"><span data-i="power"></span><b>Питание</b><small>таймер, яркость</small></button>
+      <button data-panel="clipb" style="--c:#8b5cf6"><span data-i="clip"></span><b>Буфер и ссылки</b><small>текст на ПК</small></button>
+      <button data-panel="settings" style="--c:#64748b"><span data-i="sliders"></span><b>Настройки</b><small>курсор, PIN</small></button>
+    </div>
+
+    <div class="panel" id="p-buttons">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Мои кнопки</b><button class="link" id="btnEdit">Изменить</button></div>
+      <div class="ubtns" id="ubtns"></div>
+      <button class="key" id="btnAdd" style="width:100%" hidden><span data-i="plus"></span>Добавить кнопку</button>
+      <div class="help">Кнопка может нажать сочетание клавиш, запустить программу, открыть сайт, напечатать текст или выполнить команду. Нажми «Изменить», чтобы настроить.</div>
+    </div>
+
+    <div class="panel" id="p-sound">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Звук</b><span></span></div>
+      <div class="card">
+        <div class="media">
+          <button class="rbtn" data-k="media_previous" data-i="prev"></button>
+          <button class="rbtn play" data-k="media_play_pause" data-i="playpause"></button>
+          <button class="rbtn" data-k="media_next" data-i="next"></button>
+        </div>
+        <div class="volrow"><button class="vmute" id="masterMute" data-i="volup"></button><input type="range" id="masterVol" min="0" max="100"><span id="masterV">–</span></div>
       </div>
-      <div class="grid g3">
-        <button class="key" data-k="media_volume_down" data-i="voldown"></button>
-        <button class="key" data-k="media_volume_mute" data-i="mute"></button>
-        <button class="key" data-k="media_volume_up" data-i="volup"></button>
+      <div class="card">
+        <h4>Громкость программ</h4>
+        <div id="apps"><div class="muted">Загрузка…</div></div>
+      </div>
+      <div class="card">
+        <label class="sw" style="padding-top:0"><span><b>Слушать ПК на телефоне</b><br><small class="muted">звук с компьютера идёт в динамик или наушники телефона (бета)</small></span><input type="checkbox" id="audioOn"><i></i></label>
+        <div class="muted" id="audioInfo"></div>
       </div>
     </div>
 
-    <div class="card">
-      <h4><span data-i="clip"></span>Буфер обмена</h4>
-      <textarea id="clip" rows="3" placeholder="Текст для буфера обмена ПК"></textarea>
-      <div class="grid g3" style="margin-top:8px">
-        <button class="key col" id="clipSend"><b>На ПК</b><small>отправить</small></button>
-        <button class="key col" id="clipGet"><b>С ПК</b><small>получить</small></button>
-        <button class="key col" id="clipPaste"><b>Вставить</b><small>и Ctrl+V</small></button>
+    <div class="panel" id="p-files">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Файлы</b><span></span></div>
+      <div class="card">
+        <h4><span data-i="upload"></span>С телефона на ПК</h4>
+        <button class="key on big" id="upBtn" style="width:100%"><span data-i="upload"></span>Выбрать файлы</button>
+        <input type="file" id="upInput" multiple hidden>
+        <div id="uploads"></div>
+        <div class="muted" style="margin-top:8px">Сохраняются в «Загрузки\PC Remote» на ПК.</div>
+      </div>
+      <div class="card">
+        <h4><span data-i="download"></span>С ПК на телефон</h4>
+        <div class="roots" id="roots"></div>
+        <div class="crumbs" id="crumbs"></div>
+        <div id="flist"></div>
       </div>
     </div>
 
-    <div class="card">
-      <h4><span data-i="link"></span>Открыть ссылку на ПК</h4>
-      <div class="row">
-        <input type="text" id="url" placeholder="youtube.com" inputmode="url" class="grow">
-        <button class="key" id="urlBtn" style="padding:0 16px" data-i="send"></button>
+    <div class="panel" id="p-system">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Система</b><span></span></div>
+      <div class="stats" id="stats"><div class="muted">Загрузка…</div></div>
+    </div>
+
+    <div class="panel" id="p-procs">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Процессы</b><span></span></div>
+      <input type="text" id="procQ" placeholder="Поиск программы">
+      <div id="plist"><div class="muted">Загрузка…</div></div>
+    </div>
+
+    <div class="panel" id="p-power">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Питание</b><span></span></div>
+      <div class="card">
+        <div class="grid g3">
+          <button class="key col big" data-p="lock"><span data-i="lock"></span><small>Блокировка</small></button>
+          <button class="key col big" data-p="sleep"><span data-i="moon"></span><small>Сон</small></button>
+          <button class="key col big red" data-p="restart"><span data-i="restart"></span><small>Перезагрузка</small></button>
+        </div>
+        <button class="key col big red" data-p="shutdown" style="width:100%;margin-top:8px"><span data-i="power"></span><small>Выключить сейчас</small></button>
+      </div>
+      <div class="card">
+        <h4><span data-i="timer"></span>Таймер выключения</h4>
+        <div class="timerbox" id="timerBox" hidden><b id="timerLeft">--:--</b><span id="timerWhat"></span><button class="key red" id="timerCancel">Отменить</button></div>
+        <div class="grid g4" id="timerPresets">
+          <button class="key" data-min="15">15 мин</button><button class="key" data-min="30">30 мин</button>
+          <button class="key" data-min="60">1 час</button><button class="key" data-min="120">2 часа</button>
+        </div>
+        <div class="row" style="margin-top:8px"><input type="text" id="timerCustom" inputmode="numeric" placeholder="Свои минуты" class="grow"><button class="key" id="timerGo" style="padding:0 18px">Старт</button></div>
+        <div class="seg" id="timerAct" style="margin-top:8px"><button data-v="shutdown" class="on">Выключить</button><button data-v="restart">Перезагрузить</button></div>
+      </div>
+      <div class="card">
+        <h4><span data-i="sun"></span>Яркость монитора</h4>
+        <div class="volrow"><span data-i="sun" class="muted"></span><input type="range" id="bright" min="0" max="100"><span id="brightV">–</span></div>
+        <div class="muted" id="brightInfo"></div>
       </div>
     </div>
 
-    <div class="card">
-      <h4><span data-i="power"></span>Питание</h4>
-      <div class="grid g3">
-        <button class="key col big" data-p="lock"><span data-i="lock"></span><small>Блокировка</small></button>
-        <button class="key col big" data-p="sleep"><span data-i="moon"></span><small>Сон</small></button>
-        <button class="key col big" data-p="cancel"><span data-i="x"></span><small>Отмена выкл.</small></button>
-        <button class="key col big red" data-p="restart"><span data-i="restart"></span><small>Перезагрузка</small></button>
-        <button class="key col big red" data-p="shutdown" style="grid-column:span 2"><span data-i="power"></span><small>Выключить</small></button>
+    <div class="panel" id="p-clipb">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Буфер и ссылки</b><span></span></div>
+      <div class="card">
+        <h4><span data-i="clip"></span>Буфер обмена</h4>
+        <textarea id="clip" rows="4" placeholder="Текст для буфера обмена ПК"></textarea>
+        <div class="grid g3" style="margin-top:8px">
+          <button class="key col" id="clipSend"><b>На ПК</b><small>отправить</small></button>
+          <button class="key col" id="clipGet"><b>С ПК</b><small>получить</small></button>
+          <button class="key col" id="clipPaste"><b>Вставить</b><small>и Ctrl+V</small></button>
+        </div>
+      </div>
+      <div class="card">
+        <h4><span data-i="link"></span>Открыть ссылку на ПК</h4>
+        <div class="row">
+          <input type="text" id="url" placeholder="youtube.com" inputmode="url" class="grow">
+          <button class="key" id="urlBtn" style="padding:0 16px" data-i="send"></button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <h4><span data-i="sliders"></span>Настройки</h4>
-      <div class="set"><div class="lbl">Скорость курсора <span id="sensV"></span></div><input type="range" id="sens" min="0.5" max="4" step="0.1"></div>
-      <div class="set"><div class="lbl">Ускорение <span id="accelV"></span></div><input type="range" id="accel" min="0" max="2" step="0.1"></div>
-      <div class="set"><div class="lbl">Скорость скролла <span id="scrollV"></span></div><input type="range" id="scroll" min="0.3" max="3" step="0.1"></div>
-      <label class="sw">Естественный скролл<input type="checkbox" id="natural"><i></i></label>
-      <label class="sw">Вибрация<input type="checkbox" id="vibro"><i></i></label>
-      <label class="sw">Не гасить экран телефона<input type="checkbox" id="wake"><i></i></label>
-      <button class="key" id="resetPin" style="width:100%;margin-top:6px">Сменить PIN</button>
+    <div class="panel" id="p-settings">
+      <div class="phead"><button class="hbtn pback" data-i="back"></button><b>Настройки</b><span></span></div>
+      <div class="card">
+        <div class="set"><div class="lbl">Скорость курсора <span id="sensV"></span></div><input type="range" id="sens" min="0.5" max="4" step="0.1"></div>
+        <div class="set"><div class="lbl">Ускорение <span id="accelV"></span></div><input type="range" id="accel" min="0" max="2" step="0.1"></div>
+        <div class="set"><div class="lbl">Скорость скролла <span id="scrollV"></span></div><input type="range" id="scroll" min="0.3" max="3" step="0.1"></div>
+        <div class="set"><div class="lbl">Чувствительность аэромыши <span id="airV"></span></div><input type="range" id="air" min="0.3" max="3" step="0.1"></div>
+        <label class="sw">Естественный скролл<input type="checkbox" id="natural"><i></i></label>
+        <label class="sw">Вибрация<input type="checkbox" id="vibro"><i></i></label>
+        <label class="sw">Не гасить экран телефона<input type="checkbox" id="wake"><i></i></label>
+        <button class="key" id="resetPin" style="width:100%;margin-top:6px">Сменить PIN</button>
+      </div>
+      <div class="card help">
+        <h4>Управление не из дома</h4>
+        Поставь бесплатный <b>Tailscale</b> на ПК и телефон и войди в один аккаунт.
+        В приложении нажми «Добавить по IP вручную» и укажи IP компьютера из Tailscale (вида 100.x.x.x).
+        Так пульт работает через мобильный интернет, а порт в интернет открывать не нужно.
+      </div>
+      <div class="card help">
+        <h4>Уведомления с ПК</h4>
+        Пока пульт открыт, ПК может присылать уведомления на телефон. Из своего скрипта или программы это делается так:<br>
+        <code>notify.bat "Загрузка завершена"</code><br>Файл лежит в папке PC Remote.
+      </div>
     </div>
   </section>
 </main>
@@ -320,6 +544,7 @@
   <button data-tab="mouse" class="active"><span data-i="mouse"></span>Мышь</button>
   <button data-tab="kb"><span data-i="kb"></span>Клавиатура</button>
   <button data-tab="screen"><span data-i="monitor"></span>Экран</button>
+  <button data-tab="gp"><span data-i="gamepad"></span>Геймпад</button>
   <button data-tab="more"><span data-i="more"></span>Ещё</button>
 </nav>
 
@@ -333,375 +558,40 @@
     <button data-fm="tap" class="on">Клик</button>
     <button data-fm="pad">Тачпад</button>
     <span class="sep"></span>
+    <button id="fsZoom" hidden>1:1</button>
     <button id="fsKb" data-i="kb"></button>
     <button id="fsRot" data-i="rotate"></button>
   </div>
   <div class="fmouse"><button class="mb" data-b="left">ЛКМ</button><button class="mb" data-b="right">ПКМ</button></div>
   <textarea id="fskb" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
 </div>
+<div id="gpv">
+  <button class="gb trig" data-gb="lt" style="left:3vw;top:3vh">LT</button>
+  <button class="gb bump" data-gb="lb" style="left:3vw;top:17vh">LB</button>
+  <button class="gb trig" data-gb="rt" style="right:3vw;top:3vh">RT</button>
+  <button class="gb bump" data-gb="rb" style="right:3vw;top:17vh">RB</button>
+  <div class="stick" id="stickL" style="left:6vw;top:36vh"><i></i></div>
+  <div class="stick" id="stickR" style="right:24vw;bottom:5vh"><i></i></div>
+  <div class="dpad" style="left:28vw;bottom:5vh">
+    <button class="gb" data-gb="up">▲</button><button class="gb" data-gb="left">◀</button>
+    <button class="gb" data-gb="right">▶</button><button class="gb" data-gb="down">▼</button>
+  </div>
+  <div class="abxy" style="right:4vw;top:30vh">
+    <button class="gb y" data-gb="y">Y</button><button class="gb x" data-gb="x">X</button>
+    <button class="gb b" data-gb="b">B</button><button class="gb a" data-gb="a">A</button>
+  </div>
+  <div class="gpmid">
+    <button class="gb sm" data-gb="back">⧉</button>
+    <button class="gb sm" data-gb="guide">⌂</button>
+    <button class="gb sm" data-gb="start">☰</button>
+  </div>
+  <button class="gpexit" id="gpExit" data-i="x"></button>
+  <span class="gpbadge" id="gpBadge"></span>
+</div>
+<div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
 
-<script>
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const APP = !!window.Android;
-
-// ---------- иконки ----------
-const IC = {
-  mouse:'<rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/>',
-  kb:'<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M6 12h.01M10 12h.01M14 12h.01M18 12h.01M7 16h10"/>',
-  monitor:'<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
-  more:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-  max:'<path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/>',
-  min:'<path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/>',
-  play:'<polygon points="6 3 20 12 6 21 6 3" fill="currentColor"/>',
-  pause:'<rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor"/><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor"/>',
-  playpause:'<polygon points="3 4 12 12 3 20" fill="currentColor" stroke="none"/><rect x="14" y="5" width="2.6" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="19" y="5" width="2.6" height="14" rx="1" fill="currentColor" stroke="none"/>',
-  prev:'<polygon points="19 20 9 12 19 4 19 20" fill="currentColor"/><path d="M5 19V5"/>',
-  next:'<polygon points="5 4 15 12 5 20 5 4" fill="currentColor"/><path d="M19 5v14"/>',
-  voldown:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
-  volup:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
-  mute:'<path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="m22 9-6 6M16 9l6 6"/>',
-  music:'<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  clip:'<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>',
-  link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-  send:'<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
-  power:'<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>',
-  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
-  moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
-  restart:'<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>',
-  x:'<path d="M18 6 6 18M6 6l12 12"/>',
-  sliders:'<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
-  back:'<path d="m15 18-6-6 6-6"/>',
-  rotate:'<rect x="2" y="7" width="20" height="10" rx="2"/><path d="M6 3.5A9 9 0 0 1 18 4M18 4l-2.5-1M18 4l-1 2.5"/>',
-};
-const svg = n => `<svg class="i" viewBox="0 0 24 24">${IC[n] || ''}</svg>`;
-function paintIcons(root = document){ root.querySelectorAll('[data-i]').forEach(el => { if (!el.querySelector('svg')) el.insertAdjacentHTML('afterbegin', svg(el.dataset.i)); }); }
-function setIcon(el, n){ const s = el.querySelector('svg'); if (s) s.outerHTML = svg(n); else el.insertAdjacentHTML('afterbegin', svg(n)); }
-paintIcons();
-
-// ---------- настройки ----------
-const S = Object.assign({sens:1.6, accel:0.8, scroll:1, natural:true, vibro:true, wake:true, fs:false, fps:10, q:'1280,60', mode:'tap'},
-  JSON.parse(localStorage.getItem('settings') || '{}'));
-const saveS = () => localStorage.setItem('settings', JSON.stringify(S));
-const vib = ms => { if (!S.vibro) return; if (APP && Android.vibrate) Android.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); };
-let toastT;
-function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
-
-// ---------- полный экран приложения ----------
-function setAppFs(on){
-  S.fs = on; saveS();
-  if (APP && Android.setFullscreen) Android.setFullscreen(on);
-  else if (on) document.documentElement.requestFullscreen?.().catch(() => {});
-  else if (document.fullscreenElement) document.exitFullscreen?.();
-  $('#appFs').classList.toggle('on', on); setIcon($('#appFs'), on ? 'min' : 'max');
-}
-$('#appFs').onclick = () => { vib(10); setAppFs(!S.fs); };
-if (APP) { $('#homeBtn').hidden = false; $('#homeBtn').onclick = () => Android.home(); setAppFs(S.fs); }
-if (APP && Android.keepScreenOn) Android.keepScreenOn(S.wake);
-
-// ---------- соединение ----------
-const qs = new URLSearchParams(location.search);
-let pin = qs.get('pin') || localStorage.getItem('pin') || '';
-if (qs.get('pin')) { localStorage.setItem('pin', pin); history.replaceState(null, '', location.pathname); }
-
-let ws = null, ok = false, retry = 0, info = {}, pingT = 0;
-function setStatus(on, text){ $('#pill').classList.toggle('on', on); $('#status').textContent = text; if (!on) $('#ping').textContent = ''; }
-function connect(){
-  if (!pin) { pin = (prompt('Введи PIN (он в меню значка PC Remote на ПК):') || '').trim(); localStorage.setItem('pin', pin); }
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws?pin=${encodeURIComponent(pin)}`);
-  ws.binaryType = 'blob';
-  ws.onopen = () => { ok = true; retry = 0; };
-  ws.onmessage = e => {
-    if (e.data instanceof Blob) return showFrame(e.data);
-    const m = JSON.parse(e.data);
-    if (m.t === 'pong') { const ms = Math.round(performance.now() - m.ts); $('#ping').textContent = ' · ' + ms + ' мс'; return; }
-    if (m.t === 'clip') {
-      $('#clip').value = m.s;
-      if (APP && Android.copy) Android.copy(m.s); else { navigator.clipboard?.writeText(m.s).catch(() => {}); toast('Получено с ПК'); }
-      return;
-    }
-    if (m.t === 'hello') {
-      info = m; setStatus(true, 'В сети'); $('#pcname').textContent = m.host;
-      clearInterval(pingT); const ping = () => send({t:'ping', ts:performance.now()}); ping(); pingT = setInterval(ping, 3000);
-      if (live) sendLive();
-    }
-  };
-  ws.onclose = e => {
-    ok = false; clearInterval(pingT);
-    if (e.code === 4003) { setStatus(false, 'Неверный PIN'); pin = ''; localStorage.removeItem('pin'); }
-    else if (e.code === 4029) setStatus(false, 'Много попыток, подожди минуту');
-    else setStatus(false, 'Переподключение…');
-    setTimeout(connect, Math.min(5000, 400 * ++retry));
-  };
-}
-const send = o => { if (ok && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-connect();
-
-// ---------- вкладки ----------
-$$('nav button').forEach(b => b.onclick = () => {
-  vib(8);
-  $$('nav button').forEach(x => x.classList.toggle('active', x === b));
-  $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab !== 'screen' && live && !fsvOpen) toggleLive(false);
-  if (b.dataset.tab !== 'kb') $('#kbin').blur();
-});
-
-// ---------- движение и скролл ----------
-let mdx = 0, mdy = 0, lastSend = 0, moveTimer = 0;
-function flushMove(){
-  moveTimer = 0;
-  if (!mdx && !mdy) return;
-  send({t:'move', dx:+mdx.toFixed(2), dy:+mdy.toFixed(2)});
-  mdx = mdy = 0; lastSend = performance.now();
-}
-function queueMove(dx, dy){
-  mdx += dx; mdy += dy;
-  const wait = 8 - (performance.now() - lastSend);
-  if (wait <= 0) flushMove(); else if (!moveTimer) moveTimer = setTimeout(flushMove, wait);
-}
-let sAccX = 0, sAccY = 0;
-function queueScroll(dx, dy){
-  const k = S.scroll / 22, dir = S.natural ? 1 : -1;
-  sAccY += dy * k * dir; sAccX += dx * k * -dir;
-  const iy = Math.trunc(sAccY), ix = Math.trunc(sAccX);
-  if (iy || ix) { sAccY -= iy; sAccX -= ix; send({t:'scroll', dx:ix, dy:iy}); }
-}
-const centroid = tl => { let x = 0, y = 0; for (const t of tl) { x += t.clientX; y += t.clientY; } return [x / tl.length, y / tl.length]; };
-
-// тачпад-жесты на любом элементе
-function attachPad(el, enabled = () => true){
-  let g = null; const dots = new Map();
-  const local = t => { const r = el.getBoundingClientRect(); return [t.clientX - r.left, t.clientY - r.top]; };
-  const ripple = t => { const [x, y] = local(t); const d = document.createElement('div'); d.className = 'ripple'; d.style.left = x + 'px'; d.style.top = y + 'px'; el.appendChild(d); setTimeout(() => d.remove(), 450); };
-  const drawDots = e => {
-    if (el.id !== 'pad') return;
-    for (const t of e.changedTouches) {
-      let d = dots.get(t.identifier);
-      if (e.type === 'touchend' || e.type === 'touchcancel') { d && d.remove(); dots.delete(t.identifier); continue; }
-      if (!d) { d = document.createElement('div'); d.className = 'touchdot'; el.appendChild(d); dots.set(t.identifier, d); }
-      const [x, y] = local(t); d.style.left = x + 'px'; d.style.top = y + 'px';
-    }
-  };
-  el.addEventListener('touchstart', e => {
-    if (!enabled()) return; e.preventDefault(); drawDots(e);
-    const hint = $('#hint'); if (hint && el.id === 'pad') hint.style.opacity = 0;
-    const n = e.touches.length;
-    if (!g) g = {start: performance.now(), moved: 0, max: 0, drag: false, hold: null, first: e.touches[0]};
-    g.max = Math.max(g.max, n); [g.x, g.y] = centroid(e.touches);
-    clearTimeout(g.hold);
-    if (n === 1 && g.max === 1) g.hold = setTimeout(() => {
-      if (g && g.moved < 10) { g.drag = true; send({t:'down', b:'left'}); vib(40); el.classList.add('drag'); }
-    }, 450);
-  }, {passive:false});
-  el.addEventListener('touchmove', e => {
-    if (!enabled() || !g) return; e.preventDefault(); drawDots(e);
-    const n = e.touches.length, [x, y] = centroid(e.touches);
-    const dx = x - g.x, dy = y - g.y; g.x = x; g.y = y;
-    g.moved += Math.abs(dx) + Math.abs(dy);
-    if (g.moved > 10) clearTimeout(g.hold);
-    if (n === 1) { const sp = Math.hypot(dx, dy), k = S.sens * (1 + S.accel * Math.min(sp, 40) / 12); queueMove(dx * k, dy * k); }
-    else if (n === 2) queueScroll(dx, dy);
-  }, {passive:false});
-  const end = e => {
-    if (!g) return; e.preventDefault(); drawDots(e);
-    if (e.touches.length) { [g.x, g.y] = centroid(e.touches); return; }
-    clearTimeout(g.hold);
-    if (g.drag) { send({t:'up', b:'left'}); el.classList.remove('drag'); }
-    else if (performance.now() - g.start < 260 && g.moved < 14) {
-      send({t:'click', b: g.max === 1 ? 'left' : g.max === 2 ? 'right' : 'middle'}); vib(10); ripple(e.changedTouches[0]);
-    }
-    g = null; sAccX = sAccY = 0;
-  };
-  el.addEventListener('touchend', end, {passive:false});
-  el.addEventListener('touchcancel', end, {passive:false});
-}
-attachPad($('#pad'));
-
-// полоса скролла
-const vs = $('#vscroll'); let vsY = 0;
-vs.addEventListener('touchstart', e => { e.preventDefault(); vsY = e.touches[0].clientY; vs.classList.add('act'); }, {passive:false});
-vs.addEventListener('touchmove', e => { e.preventDefault(); const y = e.touches[0].clientY; queueScroll(0, (y - vsY) * 1.5); vsY = y; }, {passive:false});
-vs.addEventListener('touchend', () => vs.classList.remove('act'));
-
-// кнопки мыши: держишь — кнопка зажата
-$$('.mb').forEach(b => {
-  b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.setPointerCapture(e.pointerId); send({t:'down', b:b.dataset.b}); vib(10); b.classList.add('pressed'); });
-  const up = e => { e.stopPropagation(); send({t:'up', b:b.dataset.b}); b.classList.remove('pressed'); };
-  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-  b.addEventListener('contextmenu', e => e.preventDefault());
-  b.addEventListener('touchstart', e => e.stopPropagation(), {passive:true});
-});
-
-// ---------- клавиатура ----------
-const mods = new Set();
-$$('.mod').forEach(b => b.addEventListener('click', () => {
-  const m = b.dataset.m; mods.has(m) ? mods.delete(m) : mods.add(m);
-  b.classList.toggle('on', mods.has(m)); vib(10);
-}));
-function clearMods(){ mods.clear(); $$('.mod').forEach(b => b.classList.remove('on')); }
-function pressKey(k){ if (mods.size) { send({t:'combo', k:[...mods, k]}); clearMods(); } else send({t:'key', k}); }
-
-const fk = $('#fkeys');
-for (let i = 1; i <= 12; i++) fk.insertAdjacentHTML('beforeend', `<button class="key" data-k="f${i}">F${i}</button>`);
-[['insert','Ins'],['print_screen','PrtSc'],['caps_lock','Caps'],['menu','Меню']]
-  .forEach(([k, l]) => fk.insertAdjacentHTML('beforeend', `<button class="key" data-k="${k}">${l}</button>`));
-
-document.addEventListener('pointerdown', e => {
-  const b = e.target.closest('button[data-k]'); if (!b) return;
-  e.preventDefault(); vib(10);
-  const k = b.dataset.k; pressKey(k); b.classList.add('pressed');
-  const rep = /^(backspace|delete|up|down|left|right|page_up|page_down|media_volume_(up|down)|space)$/.test(k);
-  let t1 = rep ? setTimeout(function r(){ send({t:'key', k}); t1 = setTimeout(r, 55); }, 400) : 0;
-  const stop = () => { clearTimeout(t1); b.classList.remove('pressed'); document.removeEventListener('pointerup', stop); document.removeEventListener('pointercancel', stop); };
-  document.addEventListener('pointerup', stop); document.addEventListener('pointercancel', stop);
-});
-$$('[data-c]').forEach(b => b.addEventListener('click', () => { send({t:'combo', k:b.dataset.c.split('+')}); vib(10); }));
-
-// живой ввод: шлём разницу между старым и новым текстом поля
-function liveInput(el){
-  const SEED = ' '; let prev = SEED, composing = false;
-  el.value = SEED;
-  const reseed = () => { el.value = SEED; prev = SEED; };
-  el.addEventListener('compositionstart', () => composing = true);
-  el.addEventListener('compositionend', () => composing = false);
-  el.addEventListener('input', () => {
-    const v = el.value;
-    let i = 0; while (i < prev.length && i < v.length && prev[i] === v[i]) i++;
-    const del = prev.length - i, add = v.slice(i);
-    if (del) send({t:'key', k:'backspace', n:del});
-    if (add) {
-      if (mods.size && add.length === 1 && add !== '\n') { send({t:'combo', k:[...mods, add.toLowerCase()]}); clearMods(); reseed(); return; }
-      send({t:'type', s:add});
-    }
-    prev = v;
-    if (!composing && (v.length === 0 || add.includes('\n') || v.length > 300)) reseed();
-  });
-  el.addEventListener('focus', () => { const l = el.value.length; el.setSelectionRange(l, l); });
-  el.addEventListener('blur', reseed);
-}
-liveInput($('#kbin')); liveInput($('#fskb'));
-
-// ---------- экран ----------
-let live = false, lastUrl = null, frames = 0, fsvOpen = false;
-const img = $('#screen'), fsimg = $('#fsimg');
-function sendLive(){ const [w, q] = S.q.split(',').map(Number); send({t:'live', on:live, fps:S.fps, w, q}); }
-function toggleLive(on){
-  live = on ?? !live;
-  if (live && info.screen === false) { toast('На ПК нет mss/Pillow — трансляция недоступна'); live = false; }
-  const b = $('#liveBtn'); setIcon(b, live ? 'pause' : 'play'); b.lastElementChild.textContent = live ? 'Пауза' : 'Старт';
-  b.classList.toggle('on', live);
-  if (!live) $('#fpsInfo').style.display = 'none';
-  sendLive();
-}
-function showFrame(blob){
-  if (!live) return;
-  frames++;
-  const url = URL.createObjectURL(blob);
-  const target = fsvOpen ? fsimg : img;
-  target.onload = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; };
-  target.src = url;
-  if (!fsvOpen) { img.hidden = false; $('#ph').style.display = 'none'; }
-}
-setInterval(() => { if (live) { const f = $('#fpsInfo'); f.textContent = frames + ' к/с'; f.style.display = 'block'; } frames = 0; }, 1000);
-$('#liveBtn').onclick = () => { vib(10); toggleLive(); };
-$('#startLive').onclick = () => { vib(10); toggleLive(true); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && live) toggleLive(false); });
-
-function segBind(id, key, after){
-  const seg = $(id);
-  seg.querySelectorAll('button').forEach(b => {
-    b.classList.toggle('on', String(S[key]) === b.dataset.v);
-    b.onclick = () => { S[key] = key === 'fps' ? +b.dataset.v : b.dataset.v; saveS(); vib(8); seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); after && after(); };
-  });
-}
-segBind('#fpsSeg', 'fps', () => live && sendLive());
-segBind('#qSeg', 'q', () => live && sendLive());
-segBind('#modeSeg', 'mode', syncFsMode);
-
-// координаты касания с учётом чёрных полос (object-fit: contain)
-function absFrom(el, cx, cy){
-  const r = el.getBoundingClientRect(), nw = el.naturalWidth || 16, nh = el.naturalHeight || 9;
-  const sc = Math.min(r.width / nw, r.height / nh), w = nw * sc, h = nh * sc;
-  const x = (cx - r.left - (r.width - w) / 2) / w, y = (cy - r.top - (r.height - h) / 2) / h;
-  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-  return {x, y};
-}
-function tapClick(el, enabled){
-  let hold = null, st = null;
-  el.addEventListener('pointerdown', e => {
-    if (!enabled()) return;
-    st = e;
-    hold = setTimeout(() => { hold = null; const p = absFrom(el, st.clientX, st.clientY); if (p) { send({t:'abs', ...p}); send({t:'click', b:'right'}); vib(40); } }, 500);
-  });
-  el.addEventListener('pointerup', e => {
-    if (!enabled() || !hold) return; clearTimeout(hold); hold = null;
-    if (Math.hypot(e.clientX - st.clientX, e.clientY - st.clientY) > 15) return;
-    const p = absFrom(el, e.clientX, e.clientY); if (!p) return;
-    send({t:'abs', ...p}); send({t:'click', b:'left'}); vib(10);
-  });
-  el.addEventListener('pointercancel', () => { clearTimeout(hold); hold = null; });
-  el.addEventListener('contextmenu', e => e.preventDefault());
-}
-tapClick(img, () => S.mode === 'tap');
-attachPad(img, () => S.mode === 'pad');
-
-// полноэкранный просмотр
-const fsv = $('#fsv');
-let barT;
-function showBar(){ $('#fsBar').classList.remove('hide'); clearTimeout(barT); barT = setTimeout(() => $('#fsBar').classList.add('hide'), 3000); }
-function syncFsMode(){ $$('#fsBar [data-fm]').forEach(b => b.classList.toggle('on', b.dataset.fm === S.mode)); }
-function openFsv(){
-  fsvOpen = true; fsv.classList.add('show'); syncFsMode(); showBar();
-  if (img.src) fsimg.src = img.src;
-  if (!live) toggleLive(true);
-  if (APP && Android.setFullscreen) Android.setFullscreen(true);
-  else fsv.requestFullscreen?.().catch(() => {});
-}
-function closeFsv(){
-  fsvOpen = false; fsv.classList.remove('show'); $('#fskb').blur();
-  if (APP) { Android.setFullscreen(S.fs); Android.setOrientation && Android.setOrientation('auto'); }
-  else if (document.fullscreenElement) document.exitFullscreen?.();
-  if (fsimg.src) img.src = fsimg.src;
-}
-$('#openFsv').onclick = openFsv; $('#fsBig').onclick = () => { vib(10); openFsv(); };
-$('#fsExit').onclick = closeFsv;
-$$('#fsBar [data-fm]').forEach(b => b.onclick = () => { S.mode = b.dataset.fm; saveS(); syncFsMode(); segBind('#modeSeg', 'mode', syncFsMode); showBar(); vib(8); });
-$('#fsKb').onclick = () => { const k = $('#fskb'); document.activeElement === k ? k.blur() : k.focus(); showBar(); };
-let land = false;
-$('#fsRot').onclick = () => {
-  land = !land; showBar(); vib(10);
-  if (APP && Android.setOrientation) Android.setOrientation(land ? 'landscape' : 'auto');
-  else screen.orientation?.lock?.(land ? 'landscape' : 'natural').catch(() => toast('Поверни телефон'));
-};
-$('#fsGrab').addEventListener('pointerdown', e => { e.stopPropagation(); showBar(); });
-tapClick(fsimg, () => S.mode === 'tap');
-attachPad(fsimg, () => S.mode === 'pad');
-document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && fsvOpen && !APP) closeFsv(); });
-window.onAndroidBack = () => { if (fsvOpen) { closeFsv(); return true; } return false; };
-
-// ---------- ещё ----------
-const POWER_ASK = {shutdown:'Выключить компьютер?', restart:'Перезагрузить компьютер?', sleep:'Отправить компьютер в сон?'};
-$$('[data-p]').forEach(b => b.onclick = () => {
-  const a = b.dataset.p;
-  if (POWER_ASK[a] && !confirm(POWER_ASK[a])) return;
-  send({t:'power', a}); vib(30); toast(a === 'cancel' ? 'Выключение отменено' : 'Команда отправлена');
-});
-$('#urlBtn').onclick = () => { const u = $('#url').value.trim(); if (u) { send({t:'url', u}); toast('Открываю на ПК'); vib(15); } };
-$('#clipSend').onclick = () => { send({t:'clip_set', s:$('#clip').value}); vib(15); toast('Отправлено в буфер ПК'); };
-$('#clipGet').onclick = () => { send({t:'clip_get'}); vib(15); };
-$('#clipPaste').onclick = () => { send({t:'clip_set', s:$('#clip').value}); setTimeout(() => send({t:'combo', k:['ctrl','v']}), 80); vib(15); };
-
-for (const id of ['sens', 'accel', 'scroll']) {
-  const el = $('#' + id), lab = $('#' + id + 'V');
-  el.value = S[id]; lab.textContent = (+S[id]).toFixed(1);
-  el.oninput = () => { S[id] = +el.value; lab.textContent = (+el.value).toFixed(1); saveS(); };
-}
-for (const id of ['natural', 'vibro', 'wake']) {
-  const el = $('#' + id); el.checked = S[id];
-  el.onchange = () => { S[id] = el.checked; saveS(); if (id === 'wake' && APP && Android.keepScreenOn) Android.keepScreenOn(el.checked); };
-}
-$('#resetPin').onclick = () => { localStorage.removeItem('pin'); pin = ''; ws && ws.close(); };
-</script>
+<script src="static/app.js"></script>
+<script src="static/extra.js"></script>
 </body>
 </html>
