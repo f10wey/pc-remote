@@ -1,0 +1,474 @@
+package com.f10wey.pcremote;
+
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public class MainActivity extends Activity {
+    private static final String LAUNCHER = "file:///android_asset/launcher.html";
+    private static final int DISCOVERY_PORT = 8766;
+    private static final String UPDATE_REPO = "f10wey/pc-remote";
+    private static final String ACTION_INSTALL = "com.f10wey.pcremote.INSTALL_STATUS";
+
+    private final BroadcastReceiver installReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context ctx, Intent intent) {
+            int st = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -999);
+            if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm != null) {
+                    confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(confirm);
+                }
+            } else if (st != PackageInstaller.STATUS_SUCCESS) {
+                String m = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                Toast.makeText(MainActivity.this, "Обновление не установлено" + (m != null ? ": " + m : ""),
+                        Toast.LENGTH_LONG).show();
+                callJs("onUpdateProgress", "-1");
+            }
+        }
+    };
+
+    private WebView web;
+    private SharedPreferences prefs;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences("pcremote", MODE_PRIVATE);
+
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF0F1115);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+
+        web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                // экран не гаснет, пока открыт пульт
+                if (url != null && url.startsWith("http")) {
+                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                } else {
+                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                }
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, WebResourceError err) {
+                if (req.isForMainFrame()) {
+                    Toast.makeText(MainActivity.this,
+                            "Компьютер не отвечает. Он включён и PC Remote запущен?",
+                            Toast.LENGTH_LONG).show();
+                    view.loadUrl(LAUNCHER);
+                    view.postDelayed(view::clearHistory, 500);
+                }
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Android");
+        setContentView(web);
+
+        IntentFilter f = new IntentFilter(ACTION_INSTALL);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installReceiver, f);
+
+        if (savedInstanceState != null) web.restoreState(savedInstanceState);
+        else web.loadUrl(LAUNCHER);
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        web.saveState(out);
+    }
+
+    @Override
+    public void onBackPressed() {
+        String url = web.getUrl();
+        if (url != null && url.startsWith("http")) {
+            web.loadUrl(LAUNCHER);
+            web.postDelayed(web::clearHistory, 500);
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try {
+            unregisterReceiver(installReceiver);
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        web.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        web.onResume();
+    }
+
+    private void callJs(String fn, String jsonArg) {
+        runOnUiThread(() -> web.evaluateJavascript(
+                "window." + fn + " && window." + fn + "(" + jsonArg + ")", null));
+    }
+
+    /** Методы, доступные из JavaScript как window.Android.* */
+    class Bridge {
+        @JavascriptInterface
+        public String getSaved() {
+            return prefs.getString("saved", "[]");
+        }
+
+        @JavascriptInterface
+        public void setSaved(String json) {
+            prefs.edit().putString("saved", json).apply();
+        }
+
+        @JavascriptInterface
+        public void open(String url) {
+            runOnUiThread(() -> web.loadUrl(url));
+        }
+
+        @JavascriptInterface
+        public void vibrate(int ms) {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            if (Build.VERSION.SDK_INT >= 26) {
+                v.vibrate(VibrationEffect.createOneShot(Math.max(1, ms), VibrationEffect.DEFAULT_AMPLITUDE));
+            } else {
+                v.vibrate(ms);
+            }
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            runOnUiThread(() -> {
+                android.content.ClipboardManager cm =
+                        (android.content.ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("PC", text));
+                Toast.makeText(MainActivity.this, "Скопировано", Toast.LENGTH_SHORT).show();
+            });
+        }
+
+        /** Wake-on-LAN: «магический пакет» на широковещательные адреса. */
+        @JavascriptInterface
+        public void wake(String mac) {
+            new Thread(() -> {
+                boolean ok = sendMagicPacket(mac);
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        ok ? "Сигнал включения отправлен" : "Не удалось отправить сигнал",
+                        Toast.LENGTH_SHORT).show());
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String appVersion() {
+            return currentVersionName() + " (" + currentVersionCode() + ")";
+        }
+
+        /** Проверяет GitHub Releases. Если есть новее — window.onUpdate({version,url,notes}). */
+        @JavascriptInterface
+        public void checkUpdate() {
+            new Thread(() -> {
+                try {
+                    JSONObject rel = new JSONObject(httpGet(
+                            "https://api.github.com/repos/" + UPDATE_REPO + "/releases/latest"));
+                    String tag = rel.optString("tag_name", "0");
+                    String digits = tag.substring(tag.lastIndexOf('.') + 1).replaceAll("\\D", "");
+                    long latest = digits.isEmpty() ? 0 : Long.parseLong(digits);
+                    if (latest <= currentVersionCode()) return;
+                    JSONArray assets = rel.optJSONArray("assets");
+                    String url = null;
+                    for (int i = 0; assets != null && i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        if (a.optString("name").endsWith(".apk")) url = a.optString("browser_download_url");
+                    }
+                    if (url == null) return;
+                    JSONObject o = new JSONObject();
+                    o.put("version", latest);
+                    o.put("url", url);
+                    o.put("notes", rel.optString("body", ""));
+                    callJs("onUpdate", o.toString());
+                } catch (Exception ignored) {
+                }
+            }).start();
+        }
+
+        /** Скачивает APK и запускает установку. Прогресс — window.onUpdateProgress(0..100, -1 = ошибка). */
+        @JavascriptInterface
+        public void installUpdate(String url) {
+            new Thread(() -> {
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL(url).openConnection();
+                    c.setRequestProperty("User-Agent", "pcremote");
+                    c.setConnectTimeout(15000);
+                    c.setReadTimeout(30000);
+                    long total = c.getContentLength();
+                    PackageInstaller pi = getPackageManager().getPackageInstaller();
+                    PackageInstaller.SessionParams params =
+                            new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                    if (total > 0) params.setSize(total);
+                    int id = pi.createSession(params);
+                    try (PackageInstaller.Session session = pi.openSession(id)) {
+                        try (java.io.OutputStream out = session.openWrite("app.apk", 0, total > 0 ? total : -1);
+                             java.io.InputStream in = c.getInputStream()) {
+                            byte[] buf = new byte[65536];
+                            long done = 0;
+                            int n, lastPct = -1;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                done += n;
+                                if (total > 0) {
+                                    int pct = (int) (done * 100 / total);
+                                    if (pct != lastPct) {
+                                        lastPct = pct;
+                                        callJs("onUpdateProgress", String.valueOf(pct));
+                                    }
+                                }
+                            }
+                            session.fsync(out);
+                        }
+                        Intent i = new Intent(ACTION_INSTALL).setPackage(getPackageName());
+                        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                        if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+                        PendingIntent p = PendingIntent.getBroadcast(MainActivity.this, id, i, flags);
+                        session.commit(p.getIntentSender());
+                    }
+                } catch (Exception e) {
+                    callJs("onUpdateProgress", "-1");
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                            "Ошибка загрузки обновления: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void toast(String text) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_SHORT).show());
+        }
+
+        /** Ищет компьютеры: широковещательный запрос + прямой запрос к уже известным IP.
+         *  Результат придёт в window.onDiscover([{id,name,port,ip}, ...]). */
+        @JavascriptInterface
+        public void discover(String knownIpsJson) {
+            new Thread(() -> callJs("onDiscover", runDiscovery(knownIpsJson).toString())).start();
+        }
+
+        /** Проверка одного адреса через HTTP /info. Результат в window.onProbe(key, info|null). */
+        @JavascriptInterface
+        public void probe(String key, String host, int port) {
+            new Thread(() -> {
+                String res = "null";
+                HttpURLConnection c = null;
+                try {
+                    c = (HttpURLConnection) new URL("http://" + host + ":" + port + "/info").openConnection();
+                    c.setConnectTimeout(1500);
+                    c.setReadTimeout(1500);
+                    if (c.getResponseCode() == 200) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        java.io.InputStream in = c.getInputStream();
+                        byte[] chunk = new byte[1024];
+                        int n;
+                        while ((n = in.read(chunk)) > 0 && bo.size() < 65536) bo.write(chunk, 0, n);
+                        JSONObject o = new JSONObject(bo.toString("UTF-8"));
+                        if ("pcremote".equals(o.optString("app"))) {
+                            o.put("ip", host);
+                            res = o.toString();
+                        }
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (c != null) c.disconnect();
+                }
+                callJs("onProbe", JSONObject.quote(key) + "," + res);
+            }).start();
+        }
+    }
+
+    private long currentVersionCode() {
+        try {
+            android.content.pm.PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private String currentVersionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception e) {
+            return "?";
+        }
+    }
+
+    private static String httpGet(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setRequestProperty("User-Agent", "pcremote");
+        c.setRequestProperty("Accept", "application/vnd.github+json");
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        try (java.io.InputStream in = c.getInputStream()) {
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) bo.write(b, 0, n);
+            return bo.toString("UTF-8");
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private List<InetAddress> broadcastAddresses() {
+        List<InetAddress> out = new ArrayList<>();
+        try {
+            out.add(InetAddress.getByName("255.255.255.255"));
+            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                    if (ia.getBroadcast() != null) out.add(ia.getBroadcast());
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
+    private boolean sendMagicPacket(String mac) {
+        String hex = mac.replaceAll("[^0-9a-fA-F]", "");
+        if (hex.length() != 12) return false;
+        byte[] macBytes = new byte[6];
+        for (int i = 0; i < 6; i++) macBytes[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        byte[] pkt = new byte[6 + 16 * 6];
+        for (int i = 0; i < 6; i++) pkt[i] = (byte) 0xFF;
+        for (int i = 6; i < pkt.length; i += 6) System.arraycopy(macBytes, 0, pkt, i, 6);
+        boolean sent = false;
+        try (DatagramSocket sock = new DatagramSocket()) {
+            sock.setBroadcast(true);
+            for (int round = 0; round < 3; round++) {
+                for (InetAddress a : broadcastAddresses()) {
+                    for (int port : new int[]{9, 7}) {
+                        try {
+                            sock.send(new DatagramPacket(pkt, pkt.length, a, port));
+                            sent = true;
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                Thread.sleep(100);
+            }
+        } catch (Exception ignored) {
+        }
+        return sent;
+    }
+
+    private JSONArray runDiscovery(String knownIpsJson) {
+        Map<String, JSONObject> found = new LinkedHashMap<>();
+        WifiManager.MulticastLock lock = null;
+        DatagramSocket sock = null;
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                lock = wm.createMulticastLock("pcremote");
+                lock.acquire();
+            }
+            List<InetAddress> targets = broadcastAddresses();
+            try {
+                JSONArray known = new JSONArray(knownIpsJson);
+                for (int i = 0; i < known.length(); i++) {
+                    String ip = known.optString(i);
+                    if (!ip.isEmpty()) targets.add(InetAddress.getByName(ip));
+                }
+            } catch (Exception ignored) {
+            }
+
+            sock = new DatagramSocket();
+            sock.setBroadcast(true);
+            sock.setSoTimeout(200);
+            byte[] msg = "PCREMOTE_DISCOVER".getBytes(StandardCharsets.US_ASCII);
+            byte[] buf = new byte[2048];
+            long start = System.currentTimeMillis();
+            int rounds = 0;
+            while (System.currentTimeMillis() - start < 1600) {
+                long elapsed = System.currentTimeMillis() - start;
+                if (rounds < 3 && elapsed >= rounds * 500L) {
+                    for (InetAddress t : targets) {
+                        try {
+                            sock.send(new DatagramPacket(msg, msg.length, t, DISCOVERY_PORT));
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    rounds++;
+                }
+                try {
+                    DatagramPacket p = new DatagramPacket(buf, buf.length);
+                    sock.receive(p);
+                    JSONObject o = new JSONObject(new String(p.getData(), 0, p.getLength(), StandardCharsets.UTF_8));
+                    if (!"pcremote".equals(o.optString("app"))) continue;
+                    o.put("ip", p.getAddress().getHostAddress());
+                    found.put(o.optString("id", o.optString("ip")), o);
+                } catch (SocketTimeoutException ignored) {
+                } catch (Exception ignored) {
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (sock != null) sock.close();
+            if (lock != null && lock.isHeld()) lock.release();
+        }
+        JSONArray arr = new JSONArray();
+        for (JSONObject o : found.values()) arr.put(o);
+        return arr;
+    }
+}

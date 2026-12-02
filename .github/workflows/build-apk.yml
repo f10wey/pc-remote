@@ -1,0 +1,63 @@
+name: Build & Release
+
+# Каждый push в main: собирает APK и архив для ПК и публикует их как релиз v1.0.<номер сборки>.
+# Приложение и программа на ПК сами находят этот релиз и обновляются.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Нет секрета KEYSTORE_B64 (Settings → Secrets and variables → Actions). Без него обновления APK не установятся."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > android/app/release.jks
+
+      - name: Build APK
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Package
+        run: |
+          cp android/app/build/outputs/apk/release/*.apk PCRemote.apk
+          echo "${{ github.run_number }}" > pc/version.txt
+          (cd pc && zip -r ../pc-remote.zip . -x "config.json" "*.log" "qr.png" "__pycache__/*")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PCRemote
+          path: |
+            PCRemote.apk
+            pc-remote.zip
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git log -1 --pretty=%s > notes.txt
+          gh release create "v1.0.${{ github.run_number }}" PCRemote.apk pc-remote.zip \
+            --title "PC Remote 1.0.${{ github.run_number }}" --notes-file notes.txt --latest

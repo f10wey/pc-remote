@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PC Remote</title>
+<style>
+  :root{--bg:#0f1115;--panel:#181b22;--btn:#232733;--btn2:#2d3240;--acc:#4f8cff;--txt:#e7e9ee;--dim:#8a90a0;--red:#ff5a5f;--green:#3ecf8e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:15px/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;height:100dvh;padding-top:env(safe-area-inset-top)}
+  header{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:13px;color:var(--dim)}
+  #dot{width:9px;height:9px;border-radius:50%;background:var(--red)}
+  #dot.on{background:var(--green)}
+  main{flex:1;min-height:0;position:relative}
+  .tab{position:absolute;inset:0;display:none;flex-direction:column;gap:8px;padding:0 10px 8px;overflow-y:auto}
+  .tab.active{display:flex}
+  nav{display:flex;background:var(--panel);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border:0;color:var(--dim);padding:10px 0 12px;font-size:12px}
+  nav button b{display:block;font-size:20px;font-weight:400;margin-bottom:2px}
+  nav button.active{color:var(--acc)}
+  button.k{background:var(--btn);color:var(--txt);border:0;border-radius:10px;padding:12px 4px;font-size:15px;min-height:46px}
+  button.k:active,button.k.pressed{background:var(--acc)}
+  button.k.on{background:var(--acc)}
+  button.k.danger{background:#3a1f24;color:#ffb3b6}
+  .grid{display:grid;gap:6px}
+  .g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+  h3{margin:10px 2px 2px;font-size:12px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+
+  #padwrap{flex:1;display:flex;gap:6px;min-height:200px}
+  #pad{flex:1;background:var(--panel);border-radius:16px;touch-action:none;position:relative;display:flex;align-items:center;justify-content:center;transition:background .15s}
+  #pad.drag{background:#1d2a45}
+  #pad .hint{color:#3b4150;font-size:12px;text-align:center;line-height:1.7;pointer-events:none}
+  #vscroll{width:44px;background:var(--panel);border-radius:16px;touch-action:none;background-image:repeating-linear-gradient(0deg,transparent 0 18px,#262a35 18px 20px)}
+  .mrow{display:grid;grid-template-columns:2fr 1fr 2fr;gap:6px}
+  .mrow button{min-height:58px}
+
+  textarea#kbin{width:100%;height:64px;background:var(--panel);color:var(--txt);border:1px solid #2a2f3b;border-radius:12px;padding:10px;font-size:16px;resize:none;user-select:text;-webkit-user-select:text}
+  textarea#kbin:focus{outline:none;border-color:var(--acc)}
+  .arrows{grid-template-columns:repeat(3,1fr)}
+  .arrows .blank{visibility:hidden}
+  details summary{color:var(--dim);font-size:13px;padding:8px 2px}
+
+  #screenwrap{background:#000;border-radius:12px;overflow:hidden;min-height:120px;display:flex;align-items:center;justify-content:center;touch-action:manipulation}
+  #screen{width:100%;display:block}
+  #screenwrap .ph{color:var(--dim);font-size:13px;padding:30px;text-align:center}
+  select,input[type=text]{background:var(--btn);color:var(--txt);border:0;border-radius:10px;padding:0 10px;min-height:46px;font-size:15px;user-select:text;-webkit-user-select:text}
+  .row{display:flex;gap:6px;align-items:center}
+  .row>*{flex:1}
+  label.chk{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:14px;padding:4px 2px}
+  label.chk input{width:20px;height:20px}
+  .set{display:flex;flex-direction:column;gap:4px;padding:4px 2px;color:var(--dim);font-size:14px}
+  .set input[type=range]{width:100%}
+  :fullscreen #screenwrap,#screenwrap:fullscreen{border-radius:0}
+</style>
+</head>
+<body>
+<header><span id="dot"></span><span id="status">Подключение…</span></header>
+<main>
+  <!-- МЫШЬ -->
+  <section id="tab-mouse" class="tab active">
+    <div id="padwrap">
+      <div id="pad"><div class="hint">1 палец — курсор · тап — клик<br>2 пальца — скролл · тап — правый клик<br>удержание — перетаскивание</div></div>
+      <div id="vscroll"></div>
+    </div>
+    <div class="mrow">
+      <button class="k mb" data-b="left">ЛКМ</button>
+      <button class="k mb" data-b="middle">СКМ</button>
+      <button class="k mb" data-b="right">ПКМ</button>
+    </div>
+  </section>
+
+  <!-- КЛАВИАТУРА -->
+  <section id="tab-kb" class="tab">
+    <textarea id="kbin" placeholder="Нажми сюда и печатай — текст сразу уходит на ПК" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="grid g4" id="mods">
+      <button class="k mod" data-m="ctrl">Ctrl</button>
+      <button class="k mod" data-m="alt">Alt</button>
+      <button class="k mod" data-m="shift">Shift</button>
+      <button class="k mod" data-m="win">Win</button>
+    </div>
+    <div class="grid g4">
+      <button class="k" data-k="esc">Esc</button>
+      <button class="k" data-k="tab">Tab</button>
+      <button class="k" data-k="backspace">⌫</button>
+      <button class="k" data-k="enter">Enter</button>
+      <button class="k" data-k="delete">Del</button>
+      <button class="k" data-k="home">Home</button>
+      <button class="k" data-k="end">End</button>
+      <button class="k" data-k="space">Space</button>
+    </div>
+    <div class="row">
+      <div class="grid arrows" style="flex:1.4">
+        <span class="blank"></span><button class="k" data-k="up">↑</button><span class="blank"></span>
+        <button class="k" data-k="left">←</button><button class="k" data-k="down">↓</button><button class="k" data-k="right">→</button>
+      </div>
+      <div class="grid" style="flex:1">
+        <button class="k" data-k="page_up">PgUp</button>
+        <button class="k" data-k="page_down">PgDn</button>
+      </div>
+    </div>
+    <h3>Сочетания</h3>
+    <div class="grid g4">
+      <button class="k" data-c="ctrl+c">Копир.</button>
+      <button class="k" data-c="ctrl+v">Встав.</button>
+      <button class="k" data-c="ctrl+x">Выре.</button>
+      <button class="k" data-c="ctrl+z">Отмена</button>
+      <button class="k" data-c="ctrl+a">Всё</button>
+      <button class="k" data-c="ctrl+s">Сохр.</button>
+      <button class="k" data-c="alt+tab">Alt+Tab</button>
+      <button class="k" data-c="alt+f4">Alt+F4</button>
+      <button class="k" data-c="win+d">Рабочий стол</button>
+      <button class="k" data-c="ctrl+shift+esc">Диспетчер</button>
+      <button class="k" data-c="win+shift+s">Скрин</button>
+      <button class="k" data-c="shift+alt">Язык</button>
+    </div>
+    <details><summary>F1–F12 и прочее</summary>
+      <div class="grid g4" id="fkeys"></div>
+    </details>
+  </section>
+
+  <!-- ЭКРАН -->
+  <section id="tab-screen" class="tab">
+    <div class="row">
+      <button class="k" id="liveBtn">▶ Показать экран</button>
+      <select id="fps"><option value="2">2 к/с</option><option value="5" selected>5 к/с</option><option value="10">10 к/с</option><option value="15">15 к/с</option></select>
+      <select id="qual"><option value="854,45">Эконом</option><option value="1280,60" selected>Норм</option><option value="1920,75">Чётко</option></select>
+    </div>
+    <div id="screenwrap"><div class="ph" id="ph">Тапни по картинке — курсор переместится туда и кликнет.<br>Долгое нажатие — правый клик.</div><img id="screen" alt="" hidden></div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="tapclick" checked> тап = клик</label>
+      <button class="k" id="fsBtn" style="flex:0 0 auto;padding:0 16px">⛶</button>
+    </div>
+    <div class="mrow">
+      <button class="k mb" data-b="left">ЛКМ</button>
+      <button class="k mb" data-b="middle">СКМ</button>
+      <button class="k mb" data-b="right">ПКМ</button>
+    </div>
+  </section>
+
+  <!-- ЕЩЁ -->
+  <section id="tab-more" class="tab">
+    <h3>Медиа</h3>
+    <div class="grid g3">
+      <button class="k" data-k="media_previous">⏮</button>
+      <button class="k" data-k="media_play_pause">⏯</button>
+      <button class="k" data-k="media_next">⏭</button>
+      <button class="k" data-k="media_volume_down">🔉</button>
+      <button class="k" data-k="media_volume_mute">🔇</button>
+      <button class="k" data-k="media_volume_up">🔊</button>
+    </div>
+    <h3>Буфер обмена</h3>
+    <textarea id="clip" placeholder="Текст для буфера обмена ПК" style="width:100%;height:70px;background:var(--panel);color:var(--txt);border:1px solid #2a2f3b;border-radius:12px;padding:10px;font-size:15px;resize:none;user-select:text;-webkit-user-select:text"></textarea>
+    <div class="grid g3">
+      <button class="k" id="clipSend">На ПК ⇢</button>
+      <button class="k" id="clipGet">⇠ С ПК</button>
+      <button class="k" id="clipPaste">Вставить</button>
+    </div>
+    <h3>Открыть ссылку на ПК</h3>
+    <div class="row">
+      <input type="text" id="url" placeholder="youtube.com" inputmode="url" style="flex:3">
+      <button class="k" id="urlBtn">Открыть</button>
+    </div>
+    <h3>Питание</h3>
+    <div class="grid g3">
+      <button class="k" data-p="lock">🔒 Блок.</button>
+      <button class="k" data-p="sleep">🌙 Сон</button>
+      <button class="k" data-p="cancel">✋ Отмена выкл.</button>
+      <button class="k danger" data-p="restart">🔄 Перезагр.</button>
+      <button class="k danger" data-p="shutdown">⏻ Выключить</button>
+    </div>
+    <h3>Настройки</h3>
+    <div class="set">Скорость курсора: <span id="sensV"></span><input type="range" id="sens" min="0.5" max="4" step="0.1"></div>
+    <div class="set">Ускорение: <span id="accelV"></span><input type="range" id="accel" min="0" max="2" step="0.1"></div>
+    <div class="set">Скорость скролла: <span id="scrollV"></span><input type="range" id="scroll" min="0.3" max="3" step="0.1"></div>
+    <label class="chk"><input type="checkbox" id="natural"> Естественный скролл (как на телефоне)</label>
+    <label class="chk"><input type="checkbox" id="vibro"> Вибрация при нажатиях</label>
+    <button class="k" id="resetPin" style="margin-top:8px">Сменить PIN</button>
+  </section>
+</main>
+<nav>
+  <button data-tab="mouse" class="active"><b>🖱</b>Мышь</button>
+  <button data-tab="kb"><b>⌨</b>Клавиатура</button>
+  <button data-tab="screen"><b>🖥</b>Экран</button>
+  <button data-tab="more"><b>⋯</b>Ещё</button>
+</nav>
+
+<script>
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+
+// ---------- настройки ----------
+const S = Object.assign({sens:1.6, accel:0.8, scroll:1, natural:true, vibro:true},
+  JSON.parse(localStorage.getItem('settings') || '{}'));
+const saveS = () => localStorage.setItem('settings', JSON.stringify(S));
+const vib = ms => { if (!S.vibro) return; if (window.Android && Android.vibrate) Android.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); };
+
+// ---------- соединение ----------
+const qs = new URLSearchParams(location.search);
+let pin = qs.get('pin') || localStorage.getItem('pin') || '';
+if (qs.get('pin')) { localStorage.setItem('pin', pin); history.replaceState(null, '', location.pathname); }
+
+let ws = null, ok = false, retry = 0, info = {};
+function setStatus(on, text){ $('#dot').classList.toggle('on', on); $('#status').textContent = text; }
+function connect(){
+  if (!pin) { pin = (prompt('Введи PIN из консоли на компьютере:') || '').trim(); localStorage.setItem('pin', pin); }
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws?pin=${encodeURIComponent(pin)}`);
+  ws.binaryType = 'blob';
+  ws.onopen = () => { ok = true; retry = 0; };
+  ws.onmessage = e => {
+    if (e.data instanceof Blob) return showFrame(e.data);
+    const m = JSON.parse(e.data);
+    if (m.t === 'clip') {
+      $('#clip').value = m.s;
+      if (window.Android && Android.copy) Android.copy(m.s);
+      else navigator.clipboard?.writeText(m.s).catch(() => {});
+      return;
+    }
+    if (m.t === 'hello') {
+      info = m; setStatus(true, 'Подключено к ' + m.host);
+      if (live) sendLive();
+    }
+  };
+  ws.onclose = e => {
+    ok = false;
+    if (e.code === 4003) { setStatus(false, 'Неверный PIN'); pin = ''; localStorage.removeItem('pin'); }
+    else if (e.code === 4029) setStatus(false, 'Слишком много попыток, подожди минуту');
+    else setStatus(false, 'Нет связи, переподключаюсь…');
+    setTimeout(connect, Math.min(5000, 400 * ++retry));
+  };
+}
+const send = o => { if (ok && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+connect();
+
+// ---------- вкладки ----------
+$$('nav button').forEach(b => b.onclick = () => {
+  $$('nav button').forEach(x => x.classList.toggle('active', x === b));
+  $$('.tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab !== 'screen' && live) toggleLive(false);
+  if (b.dataset.tab !== 'kb') $('#kbin').blur();
+});
+
+// ---------- тачпад ----------
+// движение отправляем сразу, но не чаще раза в 8 мс (иначе копится очередь)
+let mdx = 0, mdy = 0, lastSend = 0, moveTimer = 0;
+function flushMove(){
+  moveTimer = 0;
+  if (!mdx && !mdy) return;
+  send({t:'move', dx:+mdx.toFixed(2), dy:+mdy.toFixed(2)});
+  mdx = mdy = 0; lastSend = performance.now();
+}
+function queueMove(dx, dy){
+  mdx += dx; mdy += dy;
+  const wait = 8 - (performance.now() - lastSend);
+  if (wait <= 0) flushMove();
+  else if (!moveTimer) moveTimer = setTimeout(flushMove, wait);
+}
+let sAccX = 0, sAccY = 0;
+function queueScroll(dx, dy){
+  const k = S.scroll / 22, dir = S.natural ? 1 : -1;
+  sAccY += dy * k * dir; sAccX += dx * k * -dir;
+  const iy = Math.trunc(sAccY), ix = Math.trunc(sAccX);
+  if (iy || ix) { sAccY -= iy; sAccX -= ix; send({t:'scroll', dx:ix, dy:iy}); }
+}
+const centroid = tl => { let x = 0, y = 0; for (const t of tl) { x += t.clientX; y += t.clientY; } return [x / tl.length, y / tl.length]; };
+
+const pad = $('#pad');
+let g = null; // текущий жест
+pad.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const n = e.touches.length;
+  if (!g) g = {start: performance.now(), moved: 0, max: 0, drag: false, hold: null};
+  g.max = Math.max(g.max, n);
+  [g.x, g.y] = centroid(e.touches);
+  clearTimeout(g.hold);
+  if (n === 1 && g.max === 1) g.hold = setTimeout(() => {
+    if (g && g.moved < 10) { g.drag = true; send({t:'down', b:'left'}); vib(40); pad.classList.add('drag'); }
+  }, 450);
+}, {passive:false});
+
+pad.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!g) return;
+  const n = e.touches.length, [x, y] = centroid(e.touches);
+  const dx = x - g.x, dy = y - g.y; g.x = x; g.y = y;
+  g.moved += Math.abs(dx) + Math.abs(dy);
+  if (g.moved > 10) clearTimeout(g.hold);
+  if (n === 1) {
+    const sp = Math.hypot(dx, dy);
+    const k = S.sens * (1 + S.accel * Math.min(sp, 40) / 12);
+    queueMove(dx * k, dy * k);
+  } else if (n === 2) queueScroll(dx, dy);
+}, {passive:false});
+
+function padEnd(e){
+  e.preventDefault();
+  if (!g) return;
+  if (e.touches.length) { [g.x, g.y] = centroid(e.touches); return; }
+  clearTimeout(g.hold);
+  if (g.drag) { send({t:'up', b:'left'}); pad.classList.remove('drag'); }
+  else if (performance.now() - g.start < 260 && g.moved < 14) {
+    send({t:'click', b: g.max === 1 ? 'left' : g.max === 2 ? 'right' : 'middle'}); vib(10);
+  }
+  g = null; sAccX = sAccY = 0;
+}
+pad.addEventListener('touchend', padEnd, {passive:false});
+pad.addEventListener('touchcancel', padEnd, {passive:false});
+
+// полоса скролла справа
+const vs = $('#vscroll'); let vsY = 0;
+vs.addEventListener('touchstart', e => { e.preventDefault(); vsY = e.touches[0].clientY; }, {passive:false});
+vs.addEventListener('touchmove', e => {
+  e.preventDefault(); const y = e.touches[0].clientY; queueScroll(0, (y - vsY) * 1.5); vsY = y;
+}, {passive:false});
+
+// кнопки мыши: нажал — зажал, отпустил — отпустил (можно тянуть, держа ЛКМ)
+$$('.mb').forEach(b => {
+  b.addEventListener('pointerdown', e => { e.preventDefault(); b.setPointerCapture(e.pointerId); send({t:'down', b:b.dataset.b}); vib(10); });
+  const up = () => send({t:'up', b:b.dataset.b});
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+  b.addEventListener('contextmenu', e => e.preventDefault());
+});
+
+// ---------- клавиатура ----------
+const mods = new Set();
+$$('.mod').forEach(b => b.addEventListener('click', () => {
+  const m = b.dataset.m; mods.has(m) ? mods.delete(m) : mods.add(m);
+  b.classList.toggle('on', mods.has(m)); vib(10);
+}));
+function clearMods(){ mods.clear(); $$('.mod').forEach(b => b.classList.remove('on')); }
+function pressKey(k){
+  if (mods.size) { send({t:'combo', k:[...mods, k]}); clearMods(); }
+  else send({t:'key', k});
+}
+
+// F-клавиши и прочее
+const fk = $('#fkeys');
+for (let i = 1; i <= 12; i++) fk.insertAdjacentHTML('beforeend', `<button class="k" data-k="f${i}">F${i}</button>`);
+[['insert','Ins'],['print_screen','PrtSc'],['caps_lock','Caps'],['menu','Меню']]
+  .forEach(([k, l]) => fk.insertAdjacentHTML('beforeend', `<button class="k" data-k="${k}">${l}</button>`));
+
+// кнопки с автоповтором при удержании
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('button[data-k]'); if (!b) return;
+  e.preventDefault(); vib(10);
+  const k = b.dataset.k; pressKey(k); b.classList.add('pressed');
+  const repeatable = /^(backspace|delete|up|down|left|right|page_up|page_down|media_volume_(up|down)|space)$/.test(k);
+  let t1 = repeatable ? setTimeout(function rep(){ send({t:'key', k}); t1 = setTimeout(rep, 60); }, 420) : 0;
+  const stop = () => { clearTimeout(t1); b.classList.remove('pressed'); document.removeEventListener('pointerup', stop); document.removeEventListener('pointercancel', stop); };
+  document.addEventListener('pointerup', stop); document.addEventListener('pointercancel', stop);
+});
+$$('button[data-c]').forEach(b => b.addEventListener('click', () => { send({t:'combo', k:b.dataset.c.split('+')}); vib(10); }));
+
+// живой ввод: сравниваем текст поля с предыдущим и шлём разницу
+const kbin = $('#kbin'); const SEED = ' ';
+let prev = SEED, composing = false;
+kbin.value = SEED;
+const reseed = () => { kbin.value = SEED; prev = SEED; };
+kbin.addEventListener('compositionstart', () => composing = true);
+kbin.addEventListener('compositionend', () => { composing = false; });
+kbin.addEventListener('input', () => {
+  const v = kbin.value;
+  let i = 0; while (i < prev.length && i < v.length && prev[i] === v[i]) i++;
+  const del = prev.length - i, add = v.slice(i);
+  if (del) send({t:'key', k:'backspace', n:del});
+  if (add) {
+    if (mods.size && add.length === 1 && add !== '\n') { send({t:'combo', k:[...mods, add.toLowerCase()]}); clearMods(); reseed(); return; }
+    send({t:'type', s:add});
+  }
+  prev = v;
+  if (!composing && (v.length === 0 || add.includes('\n') || v.length > 300)) reseed();
+});
+kbin.addEventListener('focus', () => { const l = kbin.value.length; kbin.setSelectionRange(l, l); });
+kbin.addEventListener('blur', reseed);
+
+// ---------- экран ----------
+let live = false, lastUrl = null;
+const img = $('#screen');
+function sendLive(){
+  const [w, q] = $('#qual').value.split(',').map(Number);
+  send({t:'live', on:live, fps:+$('#fps').value, w, q});
+}
+function toggleLive(on){
+  live = on ?? !live;
+  if (live && info.screen === false) { alert('На ПК не установлены mss и Pillow — трансляция недоступна'); live = false; }
+  $('#liveBtn').textContent = live ? '⏸ Остановить' : '▶ Показать экран';
+  $('#liveBtn').classList.toggle('on', live);
+  sendLive();
+}
+function showFrame(blob){
+  if (!live) return;
+  const url = URL.createObjectURL(blob);
+  img.onload = () => { if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = url; };
+  img.src = url; img.hidden = false; $('#ph').hidden = true;
+}
+$('#liveBtn').onclick = () => toggleLive();
+$('#fps').onchange = $('#qual').onchange = () => live && sendLive();
+document.addEventListener('visibilitychange', () => { if (document.hidden && live) toggleLive(false); });
+
+let imgHold = null, imgStart = null;
+img.addEventListener('pointerdown', e => {
+  imgStart = e;
+  imgHold = setTimeout(() => { imgHold = null; absAt(e); send({t:'click', b:'right'}); vib(40); }, 500);
+});
+img.addEventListener('pointerup', e => {
+  if (!imgHold) return; clearTimeout(imgHold); imgHold = null;
+  if (Math.hypot(e.clientX - imgStart.clientX, e.clientY - imgStart.clientY) > 15) return;
+  absAt(e); if ($('#tapclick').checked) send({t:'click', b:'left'}); vib(10);
+});
+img.addEventListener('pointercancel', () => { clearTimeout(imgHold); imgHold = null; });
+img.addEventListener('contextmenu', e => e.preventDefault());
+function absAt(e){
+  const r = img.getBoundingClientRect();
+  send({t:'abs', x:(e.clientX - r.left) / r.width, y:(e.clientY - r.top) / r.height});
+}
+$('#fsBtn').onclick = () => {
+  const w = $('#screenwrap');
+  if (document.fullscreenElement) document.exitFullscreen();
+  else w.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape').catch(() => {}));
+};
+
+// ---------- ещё ----------
+const POWER_ASK = {shutdown:'Выключить компьютер?', restart:'Перезагрузить компьютер?', sleep:'Отправить в сон?'};
+$$('button[data-p]').forEach(b => b.onclick = () => {
+  const a = b.dataset.p;
+  if (POWER_ASK[a] && !confirm(POWER_ASK[a])) return;
+  send({t:'power', a}); vib(30);
+});
+$('#clipSend').onclick = () => { send({t:'clip_set', s:$('#clip').value}); vib(15); };
+$('#clipGet').onclick = () => { send({t:'clip_get'}); vib(15); };
+$('#clipPaste').onclick = () => { send({t:'clip_set', s:$('#clip').value}); setTimeout(() => send({t:'combo', k:['ctrl','v']}), 80); vib(15); };
+if (window.Android) $('#fsBtn').hidden = true;
+$('#urlBtn').onclick = () => { const u = $('#url').value.trim(); if (u) send({t:'url', u}); };
+
+for (const id of ['sens', 'accel', 'scroll']) {
+  const el = $('#' + id), lab = $('#' + id + 'V');
+  el.value = S[id]; lab.textContent = S[id];
+  el.oninput = () => { S[id] = +el.value; lab.textContent = el.value; saveS(); };
+}
+for (const id of ['natural', 'vibro']) {
+  const el = $('#' + id); el.checked = S[id];
+  el.onchange = () => { S[id] = el.checked; saveS(); };
+}
+$('#resetPin').onclick = () => { localStorage.removeItem('pin'); pin = ''; ws && ws.close(); };
+</script>
+</body>
+</html>

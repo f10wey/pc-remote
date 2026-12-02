@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PC Remote</title>
+<style>
+  :root{--bg:#0f1115;--panel:#181b22;--btn:#232733;--acc:#4f8cff;--txt:#e7e9ee;--dim:#8a90a0;--red:#ff5a5f;--green:#3ecf8e;--yellow:#f5c451}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.35 system-ui,Roboto,sans-serif}
+  body{padding:18px 14px 90px;user-select:none;-webkit-user-select:none}
+  h1{font-size:24px;margin:6px 4px 2px}
+  .sub{color:var(--dim);font-size:13px;margin:0 4px 16px}
+  h3{font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;margin:20px 4px 8px;display:flex;justify-content:space-between;align-items:center}
+  .card{display:flex;align-items:center;gap:12px;background:var(--panel);border-radius:16px;padding:14px;margin-bottom:8px}
+  .card:active{background:#20242e}
+  .ic{width:44px;height:44px;border-radius:12px;background:#22304d;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none;position:relative}
+  .dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;border:2px solid var(--panel);background:var(--dim)}
+  .dot.on{background:var(--green)} .dot.off{background:var(--red)} .dot.wait{background:var(--yellow)}
+  .meta{flex:1;min-width:0}
+  .name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .addr{color:var(--dim);font-size:13px}
+  .more{background:none;border:0;color:var(--dim);font-size:22px;padding:6px 10px;border-radius:10px}
+  .empty{color:var(--dim);text-align:center;padding:26px 10px;font-size:14px;background:var(--panel);border-radius:16px}
+  .btn{display:block;width:100%;border:0;border-radius:14px;padding:15px;font-size:16px;background:var(--btn);color:var(--txt);margin-top:8px}
+  .btn.acc{background:var(--acc);color:#fff}
+  .btn.red{background:#3a1f24;color:#ffb3b6}
+  .link{background:none;border:0;color:var(--acc);font-size:13px;padding:4px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--dim);border-top-color:transparent;border-radius:50%;animation:r .8s linear infinite;vertical-align:-2px}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .add{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:8px 14px;font-size:14px}
+  /* модалка */
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:9}
+  #modal.show{display:flex}
+  .sheet{background:var(--panel);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:18px 16px 22px}
+  .sheet h2{margin:0 0 12px;font-size:19px}
+  label{display:block;color:var(--dim);font-size:13px;margin:10px 2px 4px}
+  input{width:100%;background:var(--btn);color:var(--txt);border:1px solid transparent;border-radius:12px;padding:13px;font-size:16px;user-select:text;-webkit-user-select:text}
+  input:focus{outline:none;border-color:var(--acc)}
+  .row{display:flex;gap:8px}.row>div{flex:1}
+  .msg{min-height:20px;font-size:13px;margin-top:10px;color:var(--dim)}
+  .msg.err{color:var(--red)} .msg.ok{color:var(--green)}
+  .help{color:var(--dim);font-size:13px;line-height:1.5;background:var(--panel);border-radius:16px;padding:14px;margin-top:20px}
+  .help b{color:var(--txt)}
+</style>
+</head>
+<body>
+<h1>PC Remote</h1>
+<div class="sub">Управление компьютером с телефона</div>
+<div id="upd" class="card" style="display:none;background:#1d2a45">
+  <div class="meta"><div class="name">Доступно обновление</div><div class="addr" id="updText"></div></div>
+  <button class="add" id="updBtn">Обновить</button>
+</div>
+
+<h3>Мои компьютеры</h3>
+<div id="saved"></div>
+
+<h3><span>В сети <span id="scanning"></span></span><button class="link" id="scanBtn">Обновить</button></h3>
+<div id="found"></div>
+
+<button class="btn" id="manualBtn">＋ Добавить по IP вручную</button>
+
+<div class="help">
+  <b>Не находит компьютер?</b><br>
+  1. Телефон и ПК должны быть в одной Wi-Fi сети.<br>
+  2. На ПК должен быть запущен PC Remote (значок у часов).<br>
+  3. PIN смотри в меню значка на ПК или в файле config.json.
+</div>
+
+<div class="sub" id="ver" style="text-align:center;margin-top:18px"></div>
+
+<div id="modal"><div class="sheet" id="sheet"></div></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const inApp = !!window.Android;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const vib = ms => inApp && Android.vibrate(ms);
+
+// ---------- хранилище ----------
+function loadSaved(){ try { return JSON.parse(inApp ? Android.getSaved() : (localStorage.getItem('saved') || '[]')); } catch { return []; } }
+function storeSaved(){ const j = JSON.stringify(saved); inApp ? Android.setSaved(j) : localStorage.setItem('saved', j); }
+let saved = loadSaved();
+let found = [];            // найденные в сети
+const status = {};         // key -> 'on' | 'off' | 'wait'
+const keyOf = pc => pc.id || (pc.ip + ':' + pc.port);
+
+// ---------- отрисовка ----------
+function render(){
+  const s = $('#saved');
+  if (!saved.length) s.innerHTML = '<div class="empty">Пока пусто. Нажми на компьютер в разделе «В сети» ниже, чтобы сохранить его.</div>';
+  else s.innerHTML = saved.map((pc, i) => `
+    <div class="card" data-open="${i}">
+      <div class="ic">🖥<span class="dot ${status[keyOf(pc)] || ''}"></span></div>
+      <div class="meta"><div class="name">${esc(pc.name)}</div><div class="addr">${esc(pc.ip)}:${pc.port} · ${({on:'в сети',off:'не в сети',wait:'проверка…'})[status[keyOf(pc)]] || ''}</div></div>
+      ${status[keyOf(pc)] === 'off' && pc.mac ? `<button class="add" data-wake="${i}">Включить</button>` : ''}
+      <button class="more" data-edit="${i}">⋯</button>
+    </div>`).join('');
+
+  const savedIds = new Set(saved.map(p => p.id).filter(Boolean));
+  const fresh = found.filter(f => !savedIds.has(f.id));
+  const f = $('#found');
+  if (!inApp) f.innerHTML = '<div class="empty">Поиск работает только в приложении</div>';
+  else if (!fresh.length) f.innerHTML = scanning ? '' : '<div class="empty">Новых компьютеров не найдено</div>';
+  else f.innerHTML = fresh.map(pc => `
+    <div class="card" data-add="${esc(pc.id)}">
+      <div class="ic">🖥<span class="dot on"></span></div>
+      <div class="meta"><div class="name">${esc(pc.name)}</div><div class="addr">${esc(pc.ip)}:${pc.port}</div></div>
+      <button class="add">Добавить</button>
+    </div>`).join('');
+  $('#scanning').innerHTML = scanning ? '<span class="spin"></span>' : '';
+}
+
+document.body.addEventListener('click', e => {
+  const wk = e.target.closest('[data-wake]');
+  if (wk) { e.stopPropagation(); vib(30); Android.wake(saved[+wk.dataset.wake].mac); setTimeout(scan, 15000); return; }
+  const ed = e.target.closest('[data-edit]');
+  if (ed) { e.stopPropagation(); return editPc(+ed.dataset.edit); }
+  const op = e.target.closest('[data-open]');
+  if (op) return openPc(saved[+op.dataset.open]);
+  const ad = e.target.closest('[data-add]');
+  if (ad) { const pc = found.find(f => f.id === ad.dataset.add); if (pc) editPc(-1, pc); }
+});
+
+// ---------- поиск ----------
+let scanning = false;
+function scan(){
+  if (!inApp || scanning) return;
+  scanning = true;
+  saved.forEach(pc => { if (status[keyOf(pc)] !== 'on') status[keyOf(pc)] = 'wait'; });
+  render();
+  Android.discover(JSON.stringify(saved.map(p => p.ip)));
+}
+window.onDiscover = list => {
+  scanning = false;
+  found = list;
+  let changed = false;
+  for (const pc of saved) {
+    const hit = list.find(f => pc.id ? f.id === pc.id : (f.ip === pc.ip && +f.port === +pc.port));
+    if (hit) {
+      status[keyOf(pc)] = 'on';
+      // IP компьютера мог поменяться — обновляем
+      if (pc.ip !== hit.ip || +pc.port !== +hit.port || !pc.id || (hit.mac && pc.mac !== hit.mac)) {
+        pc.ip = hit.ip; pc.port = hit.port; pc.id = hit.id; if (hit.mac) pc.mac = hit.mac; changed = true;
+      }
+    } else {
+      // UDP мог быть заблокирован — пробуем напрямую по HTTP
+      Android.probe(keyOf(pc), pc.ip, +pc.port);
+    }
+  }
+  if (changed) storeSaved();
+  render();
+};
+window.onProbe = (key, info) => {
+  const pc = saved.find(p => keyOf(p) === key);
+  if (!pc) return;
+  const ok = info && (!pc.id || info.id === pc.id);
+  status[key] = ok ? 'on' : 'off';
+  if (ok && ((info.mac && pc.mac !== info.mac) || !pc.id)) { pc.mac = info.mac || pc.mac; pc.id = info.id; storeSaved(); }
+  render();
+};
+$('#scanBtn').onclick = () => { vib(10); scan(); };
+
+// ---------- подключение ----------
+function openPc(pc){
+  vib(15);
+  const url = `http://${pc.ip}:${pc.port}/?pin=${encodeURIComponent(pc.pin)}`;
+  inApp ? Android.open(url) : (location.href = url);
+}
+
+// Проверка PIN: пробуем подключиться по WebSocket
+function testPin(ip, port, pin){
+  return new Promise(res => {
+    let done = false;
+    const finish = r => { if (!done) { done = true; try { ws.close(); } catch {} res(r); } };
+    const ws = new WebSocket(`ws://${ip}:${port}/ws?pin=${encodeURIComponent(pin)}`);
+    ws.onmessage = e => { try { if (JSON.parse(e.data).t === 'hello') finish('ok'); } catch {} };
+    ws.onclose = e => finish(e.code === 4003 ? 'badpin' : e.code === 4029 ? 'locked' : 'offline');
+    setTimeout(() => finish('offline'), 3000);
+  });
+}
+
+// ---------- добавление / редактирование ----------
+function editPc(index, preset){
+  const isNew = index < 0;
+  const pc = isNew ? Object.assign({name:'', ip:'', port:8765, pin:'', id:''}, preset || {}) : saved[index];
+  $('#sheet').innerHTML = `
+    <h2>${isNew ? 'Добавить компьютер' : 'Изменить'}</h2>
+    <label>Название</label><input id="f-name" value="${esc(pc.name)}" placeholder="Мой ПК">
+    <div class="row">
+      <div><label>IP-адрес</label><input id="f-ip" value="${esc(pc.ip)}" placeholder="192.168.1.10" inputmode="decimal"></div>
+      <div style="flex:.55"><label>Порт</label><input id="f-port" value="${esc(pc.port)}" inputmode="numeric"></div>
+    </div>
+    <label>PIN (показан в меню значка PC Remote на ПК)</label><input id="f-pin" value="${esc(pc.pin)}" inputmode="numeric" placeholder="1234">
+    <div class="msg" id="f-msg"></div>
+    <button class="btn acc" id="f-save">Сохранить и подключиться</button>
+    ${isNew ? '' : '<button class="btn red" id="f-del">Удалить</button>'}
+    <button class="btn" id="f-cancel">Отмена</button>`;
+  $('#modal').classList.add('show');
+  setTimeout(() => (pc.name && pc.ip ? $('#f-pin') : $('#f-name')).focus(), 150);
+
+  $('#f-cancel').onclick = closeModal;
+  if (!isNew) $('#f-del').onclick = () => { saved.splice(index, 1); storeSaved(); closeModal(); render(); };
+  $('#f-save').onclick = async () => {
+    const data = {
+      name: $('#f-name').value.trim() || 'Компьютер',
+      ip: $('#f-ip').value.trim(),
+      port: parseInt($('#f-port').value) || 8765,
+      pin: $('#f-pin').value.trim(),
+      id: pc.id || '',
+      mac: pc.mac || '',
+    };
+    const msg = $('#f-msg');
+    if (!/^[\w.\-]+$/.test(data.ip)) { msg.className = 'msg err'; msg.textContent = 'Введи IP-адрес'; return; }
+    msg.className = 'msg'; msg.innerHTML = '<span class="spin"></span> Проверяю…';
+    const r = await testPin(data.ip, data.port, data.pin);
+    if (r === 'badpin') { msg.className = 'msg err'; msg.textContent = 'Неверный PIN'; vib(80); return; }
+    if (r === 'locked') { msg.className = 'msg err'; msg.textContent = 'Много неверных попыток, подожди минуту'; return; }
+    if (r === 'offline' && !confirm('Компьютер сейчас не отвечает. Всё равно сохранить?')) { msg.textContent = ''; return; }
+    if (isNew) saved.push(data); else Object.assign(saved[index], data);
+    storeSaved(); closeModal(); render();
+    if (r === 'ok') { status[keyOf(data)] = 'on'; openPc(data); }
+  };
+}
+function closeModal(){ $('#modal').classList.remove('show'); document.activeElement && document.activeElement.blur(); }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+$('#manualBtn').onclick = () => editPc(-1);
+
+// ---------- обновление приложения ----------
+let updUrl = null;
+window.onUpdate = u => {
+  updUrl = u.url;
+  $('#updText').textContent = 'Версия 1.0.' + u.version + (u.notes ? ' · ' + u.notes.split('\n')[0].slice(0, 60) : '');
+  $('#upd').style.display = 'flex';
+};
+window.onUpdateProgress = p => {
+  const b = $('#updBtn');
+  if (p < 0) { b.disabled = false; b.textContent = 'Повторить'; return; }
+  b.textContent = p >= 100 ? 'Установка…' : p + '%';
+};
+$('#updBtn').onclick = () => { if (!updUrl) return; $('#updBtn').disabled = true; $('#updBtn').textContent = '0%'; Android.installUpdate(updUrl); };
+if (inApp) { $('#ver').textContent = 'Версия ' + Android.appVersion(); Android.checkUpdate(); }
+
+render();
+scan();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) scan(); });
+</script>
+</body>
+</html>
