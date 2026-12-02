@@ -7,3 +7,4 @@ pc/config.json
 pc/qr.png
 pc/pcremote.log
 __pycache__/
+pc/bin/

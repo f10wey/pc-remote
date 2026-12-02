@@ -40,6 +40,7 @@ const IC = {
   timer:'<path d="M10 2h4M12 14l3-3"/><circle cx="12" cy="14" r="8"/>',
   sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  globe:'<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/>',
   upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
   download:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
   trash:'<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
@@ -101,7 +102,9 @@ function connect(){
       return;
     }
     if (m.t === 'hello') {
-      info = m; setStatus(true, 'В сети'); $('#pcname').textContent = m.host;
+      info = m; setStatus(true, m.via === 'internet' ? 'Через интернет' : 'В сети'); $('#pcname').textContent = m.host;
+      if (APP && Android.saveRemote && m.remote && m.via === 'lan')
+        Android.saveRemote(JSON.stringify({id:m.id, key:m.remote.key, topic:m.remote.topic}));
       clearInterval(pingT); const ping = () => send({t:'ping', ts:performance.now()}); ping(); pingT = setInterval(ping, 3000);
       if (live) sendLive();
       window.onConnected && window.onConnected();

@@ -381,6 +381,54 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> web.loadUrl(url));
         }
 
+        /** Сохраняет ключ и канал для доступа из интернета в запись ПК (по id). */
+        @JavascriptInterface
+        public void saveRemote(String json) {
+            try {
+                JSONObject r = new JSONObject(json);
+                JSONArray arr = new JSONArray(prefs.getString("saved", "[]"));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject pc = arr.getJSONObject(i);
+                    if (r.optString("id").equals(pc.optString("id"))) {
+                        pc.put("key", r.optString("key"));
+                        pc.put("topic", r.optString("topic"));
+                    }
+                }
+                prefs.edit().putString("saved", arr.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }
+
+        /** Ищет адрес ПК в интернете через канал ntfy. Результат в window.onRemote(key, {url,...}|null). */
+        @JavascriptInterface
+        public void remoteLookup(String key, String topic, String id) {
+            new Thread(() -> {
+                String res = "null";
+                try {
+                    String body = httpGet("https://ntfy.sh/" + topic + "/json?poll=1&since=12h");
+                    String url = null;
+                    for (String line : body.split("\n")) {
+                        try {
+                            JSONObject ev = new JSONObject(line);
+                            if (!"message".equals(ev.optString("event"))) continue;
+                            JSONObject msg = new JSONObject(ev.optString("message"));
+                            if (id.isEmpty() || id.equals(msg.optString("id"))) url = msg.optString("url", null);
+                        } catch (Exception ignored) {
+                        }
+                    }
+                    if (url != null) {
+                        JSONObject info = new JSONObject(httpGet(url + "/info"));
+                        if ("pcremote".equals(info.optString("app"))) {
+                            info.put("url", url);
+                            res = info.toString();
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                callJs("onRemote", JSONObject.quote(key) + "," + res);
+            }).start();
+        }
+
         @JavascriptInterface
         public void gyro(boolean on) {
             runOnUiThread(() -> setGyro(on));

@@ -378,3 +378,18 @@ function stick(el, kx, ky, clickBit){
 }
 stick($('#stickL'), 'lx', 'ly', BIT.ls);
 stick($('#stickR'), 'rx', 'ry', BIT.rs);
+
+// ================================================================ доступ из интернета
+PANELS.settings = { open(){ send({t:'remote_get'}); } };
+on('remote', m => {
+  $('#remoteOn').checked = !!m.enabled;
+  $('#remoteInfo').innerHTML = m.enabled
+    ? `Статус: <b style="color:${m.url ? 'var(--green)' : 'var(--yellow)'}">${esc(m.status)}</b>${m.url ? '<br><small>' + esc(m.url) + '</small>' : ''}`
+    : '';
+});
+on('hello', m => { if (m.remote) H.remote.forEach(f => f(m.remote)); });
+$('#remoteOn').onchange = e => {
+  vib(15);
+  if (e.target.checked && !confirm('Включить доступ из интернета? ПК будет доступен через туннель Cloudflare (по секретному ключу).')) { e.target.checked = false; return; }
+  send({t:'remote_set', on:e.target.checked});
+};

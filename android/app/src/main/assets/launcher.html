@@ -16,7 +16,7 @@
   .card:active{background:#20242e}
   .ic{width:44px;height:44px;border-radius:12px;background:#22304d;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none;position:relative}
   .dot{position:absolute;right:-2px;bottom:-2px;width:13px;height:13px;border-radius:50%;border:2px solid var(--panel);background:var(--dim)}
-  .dot.on{background:var(--green)} .dot.off{background:var(--red)} .dot.wait{background:var(--yellow)}
+  .dot.on{background:var(--green)} .dot.off{background:var(--red)} .dot.wait{background:var(--yellow)} .dot.net{background:#5b8cff}
   .meta{flex:1;min-width:0}
   .name{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .addr{color:var(--dim);font-size:13px}
@@ -66,7 +66,7 @@
   2. На ПК должен быть запущен PC Remote (значок у часов).<br>
   3. PIN смотри в меню значка на ПК или в файле config.json.<br><br>
   <b>Хочешь управлять не из дома?</b><br>
-  Поставь бесплатный Tailscale на ПК и телефон (один аккаунт) и добавь ПК вручную по его адресу 100.x.x.x.<br><br>
+  В пульте открой «Ещё → Настройки → Доступ из интернета» и включи. Вне дома приложение само найдёт ПК (значок 🌐).<br><br>
   <b>Виджет:</b> зажми пустое место на главном экране → Виджеты → PC Remote.
 </div>
 
@@ -95,7 +95,7 @@ function render(){
   else s.innerHTML = saved.map((pc, i) => `
     <div class="card" data-open="${i}">
       <div class="ic">🖥<span class="dot ${status[keyOf(pc)] || ''}"></span></div>
-      <div class="meta"><div class="name">${esc(pc.name)}</div><div class="addr">${esc(pc.ip)}:${pc.port} · ${({on:'в сети',off:'не в сети',wait:'проверка…'})[status[keyOf(pc)]] || ''}</div></div>
+      <div class="meta"><div class="name">${esc(pc.name)}</div><div class="addr">${esc(pc.ip)}:${pc.port} · ${({on:'в сети',off:'не в сети',wait:'проверка…',net:'🌐 через интернет'})[status[keyOf(pc)]] || ''}</div></div>
       ${status[keyOf(pc)] === 'off' && pc.mac ? `<button class="add" data-wake="${i}">Включить</button>` : ''}
       <button class="more" data-edit="${i}">⋯</button>
     </div>`).join('');
@@ -159,14 +159,28 @@ window.onProbe = (key, info) => {
   if (!pc) return;
   const ok = info && (!pc.id || info.id === pc.id);
   status[key] = ok ? 'on' : 'off';
+  // дома не нашли — ищем через интернет
+  if (!ok && pc.topic && pc.key && Android.remoteLookup) { status[key] = 'wait'; Android.remoteLookup(key, pc.topic, pc.id || ''); }
   if (ok && ((info.mac && pc.mac !== info.mac) || !pc.id)) { pc.mac = info.mac || pc.mac; pc.id = info.id; storeSaved(); }
   render();
 };
 $('#scanBtn').onclick = () => { vib(10); scan(); };
 
+window.onRemote = (key, info) => {
+  const pc = saved.find(p => keyOf(p) === key);
+  if (!pc) return;
+  if (info && info.url) { pc.remoteUrl = info.url; status[key] = 'net'; }
+  else status[key] = 'off';
+  render();
+};
+
 // ---------- подключение ----------
 function openPc(pc){
   vib(15);
+  if (status[keyOf(pc)] === 'net' && pc.remoteUrl) {
+    const u = `${pc.remoteUrl}/?pin=${encodeURIComponent(pc.key)}`;
+    return inApp ? Android.open(u) : (location.href = u);
+  }
   const url = `http://${pc.ip}:${pc.port}/?pin=${encodeURIComponent(pc.pin)}`;
   inApp ? Android.open(url) : (location.href = url);
 }
@@ -177,7 +191,7 @@ function testPin(ip, port, pin){
     let done = false;
     const finish = r => { if (!done) { done = true; try { ws.close(); } catch {} res(r); } };
     const ws = new WebSocket(`ws://${ip}:${port}/ws?pin=${encodeURIComponent(pin)}`);
-    ws.onmessage = e => { try { if (JSON.parse(e.data).t === 'hello') finish('ok'); } catch {} };
+    ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.t === 'hello') { testPin.hello = m; finish('ok'); } } catch {} };
     ws.onclose = e => finish(e.code === 4003 ? 'badpin' : e.code === 4029 ? 'locked' : 'offline');
     setTimeout(() => finish('offline'), 3000);
   });
@@ -212,6 +226,7 @@ function editPc(index, preset){
       pin: $('#f-pin').value.trim(),
       id: pc.id || '',
       mac: pc.mac || '',
+      key: pc.key || '', topic: pc.topic || '',
     };
     const msg = $('#f-msg');
     if (!/^[\w.\-]+$/.test(data.ip)) { msg.className = 'msg err'; msg.textContent = 'Введи IP-адрес'; return; }
@@ -220,6 +235,8 @@ function editPc(index, preset){
     if (r === 'badpin') { msg.className = 'msg err'; msg.textContent = 'Неверный PIN'; vib(80); return; }
     if (r === 'locked') { msg.className = 'msg err'; msg.textContent = 'Много неверных попыток, подожди минуту'; return; }
     if (r === 'offline' && !confirm('Компьютер сейчас не отвечает. Всё равно сохранить?')) { msg.textContent = ''; return; }
+    const hm = testPin.hello;
+    if (r === 'ok' && hm) { data.id = hm.id || data.id; if (hm.remote) { data.key = hm.remote.key; data.topic = hm.remote.topic; } }
     if (isNew) saved.push(data); else Object.assign(saved[index], data);
     storeSaved(); closeModal(); render();
     if (r === 'ok') { status[keyOf(data)] = 'on'; openPc(data); }

@@ -525,11 +525,13 @@
         <label class="sw">Не гасить экран телефона<input type="checkbox" id="wake"><i></i></label>
         <button class="key" id="resetPin" style="width:100%;margin-top:6px">Сменить PIN</button>
       </div>
-      <div class="card help">
-        <h4>Управление не из дома</h4>
-        Поставь бесплатный <b>Tailscale</b> на ПК и телефон и войди в один аккаунт.
-        В приложении нажми «Добавить по IP вручную» и укажи IP компьютера из Tailscale (вида 100.x.x.x).
-        Так пульт работает через мобильный интернет, а порт в интернет открывать не нужно.
+      <div class="card">
+        <h4><span data-i="globe"></span>Доступ из интернета</h4>
+        <label class="sw" style="padding-top:0"><span><b>Управлять ПК не из дома</b><br><small class="muted">через мобильный интернет или чужой Wi-Fi</small></span><input type="checkbox" id="remoteOn"><i></i></label>
+        <div class="muted" id="remoteInfo"></div>
+        <div class="help" style="margin-top:8px">Порты открывать не нужно. ПК подключается через защищённый туннель Cloudflare,
+          а телефон сам находит его адрес. Из интернета пускает только по длинному секретному ключу:
+          телефон получает его, когда подключается к ПК дома. Чтобы новый телефон получил доступ, подключи его хотя бы раз из дома.</div>
       </div>
       <div class="card help">
         <h4>Уведомления с ПК</h4>

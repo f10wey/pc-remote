@@ -46,6 +46,7 @@ if sys.platform == "win32":
 from aiohttp import web, WSMsgType
 
 import features
+import tunnel as tunnel_mod
 from pynput.keyboard import Controller as KeyboardController, Key, KeyCode
 from pynput.mouse import Controller as MouseController, Button
 
@@ -83,6 +84,8 @@ def load_config():
         "port": 8765,
         "name": socket.gethostname(),
         "id": uuid.uuid4().hex,
+        "remote_key": secrets.token_urlsafe(24),
+        "remote_topic": "pcr-" + secrets.token_hex(12),
     }
     for k, v in defaults.items():
         if not cfg.get(k):
@@ -355,13 +358,26 @@ async def live_loop(ws, fps, w, q):
 CLIENTS = set()
 
 
+def is_remote(request):
+    """Запрос пришёл из интернета через туннель Cloudflare."""
+    return request.remote in ("127.0.0.1", "::1") and "Cf-Connecting-Ip" in request.headers
+
+
+def client_ip(request):
+    return request.headers.get("Cf-Connecting-Ip", request.remote) if is_remote(request) else request.remote
+
+
 def check_pin(request):
-    """'ok' | 'bad' | 'locked'. После 5 ошибок с одного IP — пауза 60 секунд."""
-    peer = request.remote
+    """'ok' | 'bad' | 'locked'. После 5 ошибок с одного IP — пауза 60 секунд.
+    Из интернета пускаем только по длинному ключу remote_key, PIN там не работает."""
+    peer = client_ip(request)
     n, until = _fails.get(peer, (0, 0.0))
     if until > time.time():
         return "locked"
-    if not secrets.compare_digest(request.query.get("pin", ""), PIN):
+    secret = CFG["remote_key"] if is_remote(request) else PIN
+    if is_remote(request) and not CFG.get("remote"):
+        return "bad"
+    if not secrets.compare_digest(request.query.get("pin", ""), secret):
         n += 1
         _fails[peer] = (0, time.time() + 60) if n >= 5 else (n, 0.0)
         print(f"[!] неверный PIN от {peer}")
@@ -391,7 +407,8 @@ async def ws_handler(request):
     live_task = None
     await ws.send_json({
         "t": "hello", "screen": HAVE_SCREEN, "os": sys.platform,
-        "host": NAME,
+        "host": NAME, "id": CFG["id"], "version": VERSION, "via": "internet" if is_remote(request) else "lan",
+        "remote": TUNNEL.info() if TUNNEL else None,
     })
     try:
         async for msg in ws:
@@ -419,6 +436,11 @@ async def ws_handler(request):
                 except Exception as e:
                     print("feature error:", m.get("t"), e)
                     await ws.send_json({"t": "error", "s": str(e)[:200]})
+                continue
+            if m.get("t") in ("remote_set", "remote_get"):
+                if m.get("t") == "remote_set":
+                    set_remote(bool(m.get("on")))
+                await ws.send_json({"t": "remote", **TUNNEL.info()})
                 continue
             if m.get("t") == "ping":
                 await ws.send_json({"t": "pong", "ts": m.get("ts")})
@@ -667,6 +689,26 @@ async def serve(stop_event: asyncio.Event):
         await runner.cleanup()
 
 
+TUNNEL = None
+
+
+def set_remote(on):
+    CFG["remote"] = on
+    save_config(CFG)
+    if on:
+        TUNNEL.start()
+    else:
+        TUNNEL.stop()
+
+
+async def broadcast_remote():
+    for c in list(CLIENTS):
+        try:
+            await c.send_json({"t": "remote", **TUNNEL.info()})
+        except Exception:
+            pass
+
+
 def port_busy():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         return s.connect_ex(("127.0.0.1", PORT)) == 0
@@ -712,6 +754,8 @@ def run_tray(stop):
         pystray.MenuItem(f"{local_ip()}:{PORT}", lambda i, it: None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Показать QR-код", lambda i, it: show_qr(), default=True),
+        pystray.MenuItem("Доступ из интернета", lambda i, it: set_remote(not CFG.get("remote")),
+                         checked=lambda it: bool(CFG.get("remote"))),
         pystray.MenuItem("Открыть папку (config.json)", open_folder),
         pystray.MenuItem(f"Проверить обновления (v{VERSION})",
                          lambda i, it: threading.Thread(target=check_update, daemon=True).start()),
@@ -758,6 +802,12 @@ def main():
 
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
+
+    global TUNNEL
+    TUNNEL = tunnel_mod.Tunnel(HERE, PORT, CFG, on_change=lambda: asyncio.run_coroutine_threadsafe(
+        broadcast_remote(), loop) if loop.is_running() else None)
+    if CFG.get("remote"):
+        TUNNEL.start()
     stop_event = asyncio.Event()
 
     if console:
