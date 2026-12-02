@@ -381,6 +381,9 @@ async def ws_handler(request):
                     q = min(max(int(m.get("q", 60)), 20), 90)
                     live_task = asyncio.create_task(live_loop(ws, fps, w, q))
                 continue
+            if m.get("t") == "ping":
+                await ws.send_json({"t": "pong", "ts": m.get("ts")})
+                continue
             if m.get("t") == "clip_get":
                 text = ""
                 if pyperclip:

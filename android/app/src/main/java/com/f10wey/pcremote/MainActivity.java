@@ -69,6 +69,8 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private SharedPreferences prefs;
+    private boolean fullscreen = false;
+    private boolean keepOn = true;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -88,10 +90,11 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 // экран не гаснет, пока открыт пульт
-                if (url != null && url.startsWith("http")) {
-                    getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                } else {
-                    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                boolean remote = url != null && url.startsWith("http");
+                applyKeepOn(remote && keepOn);
+                if (!remote) {
+                    applyFullscreen(false);
+                    setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 }
             }
 
@@ -127,11 +130,60 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         String url = web.getUrl();
         if (url != null && url.startsWith("http")) {
-            web.loadUrl(LAUNCHER);
-            web.postDelayed(web::clearHistory, 500);
+            // сначала даём странице закрыть свой полноэкранный режим
+            web.evaluateJavascript("(window.onAndroidBack && window.onAndroidBack()) ? 1 : 0", r -> {
+                if (!"1".equals(r)) goHome();
+            });
         } else {
             super.onBackPressed();
         }
+    }
+
+    private void goHome() {
+        web.loadUrl(LAUNCHER);
+        web.postDelayed(web::clearHistory, 500);
+    }
+
+    private void applyKeepOn(boolean on) {
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyFullscreen(boolean on) {
+        fullscreen = on;
+        android.view.Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = on
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            android.view.WindowInsetsController c = w.getInsetsController();
+            if (c == null) return;
+            int types = android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.navigationBars();
+            if (on) {
+                c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(types);
+            } else {
+                c.show(types);
+            }
+        } else {
+            android.view.View d = w.getDecorView();
+            d.setSystemUiVisibility(on
+                    ? android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                      | android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                      | android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    : android.view.View.SYSTEM_UI_FLAG_VISIBLE);
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && fullscreen) applyFullscreen(true);
     }
 
     @Override
@@ -207,6 +259,29 @@ public class MainActivity extends Activity {
                         ok ? "Сигнал включения отправлен" : "Не удалось отправить сигнал",
                         Toast.LENGTH_SHORT).show());
             }).start();
+        }
+
+        @JavascriptInterface
+        public void setFullscreen(boolean on) {
+            runOnUiThread(() -> applyFullscreen(on));
+        }
+
+        @JavascriptInterface
+        public void setOrientation(String mode) {
+            runOnUiThread(() -> setRequestedOrientation("landscape".equals(mode)
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        }
+
+        @JavascriptInterface
+        public void keepScreenOn(boolean on) {
+            keepOn = on;
+            runOnUiThread(() -> applyKeepOn(on));
+        }
+
+        @JavascriptInterface
+        public void home() {
+            runOnUiThread(MainActivity.this::goHome);
         }
 
         @JavascriptInterface
