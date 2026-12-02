@@ -403,9 +403,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void remoteLookup(String key, String topic, String id) {
             new Thread(() -> {
-                String res = "null";
+                JSONObject res = new JSONObject();
                 try {
-                    String body = httpGet("https://ntfy.sh/" + topic + "/json?poll=1&since=12h");
+                    String body;
+                    try {
+                        body = httpGet("https://ntfy.sh/" + topic + "/json?poll=1&since=12h");
+                    } catch (Exception e) {
+                        res.put("error", "нет интернета или ntfy.sh недоступен");
+                        callJs("onRemote", JSONObject.quote(key) + "," + res);
+                        return;
+                    }
                     String url = null;
                     for (String line : body.split("\n")) {
                         try {
@@ -416,14 +423,23 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) {
                         }
                     }
-                    if (url != null) {
-                        JSONObject info = new JSONObject(httpGet(url + "/info"));
-                        if ("pcremote".equals(info.optString("app"))) {
-                            info.put("url", url);
-                            res = info.toString();
+                    if (url == null) {
+                        res.put("error", "ПК не включил доступ из интернета (или выключен)");
+                    } else {
+                        try {
+                            JSONObject info = new JSONObject(httpGet(url + "/info"));
+                            if ("pcremote".equals(info.optString("app"))) {
+                                info.put("url", url);
+                                res = info;
+                            } else {
+                                res.put("error", "по адресу туннеля не PC Remote");
+                            }
+                        } catch (Exception e) {
+                            res.put("error", "ПК не отвечает через интернет (выключен или уснул?)");
                         }
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    try { res.put("error", "ошибка: " + e.getMessage()); } catch (Exception ignored) { }
                 }
                 callJs("onRemote", JSONObject.quote(key) + "," + res);
             }).start();

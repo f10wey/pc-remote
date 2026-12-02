@@ -690,6 +690,17 @@ async def serve(stop_event: asyncio.Event):
 
 
 TUNNEL = None
+TRAY_ICON = None
+
+
+def on_tunnel_change(loop):
+    if TRAY_ICON:
+        try:
+            TRAY_ICON.update_menu()
+        except Exception:
+            pass
+    if loop.is_running():
+        asyncio.run_coroutine_threadsafe(broadcast_remote(), loop)
 
 
 def set_remote(on):
@@ -756,12 +767,16 @@ def run_tray(stop):
         pystray.MenuItem("Показать QR-код", lambda i, it: show_qr(), default=True),
         pystray.MenuItem("Доступ из интернета", lambda i, it: set_remote(not CFG.get("remote")),
                          checked=lambda it: bool(CFG.get("remote"))),
+        pystray.MenuItem(lambda it: f"   Интернет: {TUNNEL.status if TUNNEL else '—'}", lambda i, it: None,
+                         enabled=False, visible=lambda it: bool(CFG.get("remote"))),
         pystray.MenuItem("Открыть папку (config.json)", open_folder),
         pystray.MenuItem(f"Проверить обновления (v{VERSION})",
                          lambda i, it: threading.Thread(target=check_update, daemon=True).start()),
         pystray.MenuItem("Выход", on_quit),
     )
-    pystray.Icon("pcremote", make_icon(), f"PC Remote - PIN {PIN}", menu).run()
+    global TRAY_ICON
+    TRAY_ICON = pystray.Icon("pcremote", make_icon(), f"PC Remote - PIN {PIN}", menu)
+    TRAY_ICON.run()
 
 
 def main():
@@ -804,8 +819,7 @@ def main():
     asyncio.set_event_loop(loop)
 
     global TUNNEL
-    TUNNEL = tunnel_mod.Tunnel(HERE, PORT, CFG, on_change=lambda: asyncio.run_coroutine_threadsafe(
-        broadcast_remote(), loop) if loop.is_running() else None)
+    TUNNEL = tunnel_mod.Tunnel(HERE, PORT, CFG, on_change=lambda: on_tunnel_change(loop))
     if CFG.get("remote"):
         TUNNEL.start()
     stop_event = asyncio.Event()
