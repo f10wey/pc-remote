@@ -97,8 +97,26 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $app = "build/PC Remote"
-          & "$app/python/python.exe" -c "import aiohttp, pynput, mss, PIL, pystray, pyperclip, psutil, numpy, soundcard, pycaw.pycaw, comtypes, screen_brightness_control, qrcode, features, tunnel; print('imports ok')"
-          if ($LASTEXITCODE -ne 0) { throw "не все библиотеки импортируются" }
+          # каждая группа — в своём процессе (как в сервере: разные потоки)
+          foreach ($mods in @("aiohttp, pynput, mss, PIL, pystray, pyperclip, psutil, qrcode, features, tunnel",
+                              "numpy, soundcard", "pycaw.pycaw, comtypes", "screen_brightness_control")) {
+            & "$app/python/python.exe" -c "import $mods; print('ok:', '$mods')"
+            if ($LASTEXITCODE -ne 0) { throw "не импортируется: $mods" }
+          }
+          # функции громкости/яркости через изолированные потоки
+          # (на сборочной машине нет колонок и монитора — печатаем результат, падать не должно из-за COM)
+          Set-Content -Encoding utf8 check.py @"
+          import sys; sys.path.insert(0, r'$app')
+          import features as f
+          for fn in (f.vol_list, f.brightness_get, f.sys_stats, f.procs):
+              try:
+                  r = f.isolated(fn); print(fn.__name__, 'OK', str(r)[:120])
+              except Exception as e:
+                  print(fn.__name__, 'ERR', repr(e)[:200])
+                  if 'CHANGED_MODE' in repr(e) or '0x80010106' in repr(e): sys.exit(1)
+          "@
+          & "$app/python/python.exe" check.py
+          if ($LASTEXITCODE -ne 0) { throw "конфликт COM" }
           $p = Start-Process "$app/python/python.exe" -ArgumentList "`"$app/server.py`"", "--console", "--no-update" -PassThru -RedirectStandardOutput srv.log -RedirectStandardError srv.err
           Start-Sleep -Seconds 10
           try {

@@ -32,6 +32,26 @@ def setup(**kw):
     CTX.update(kw)
 
 
+def isolated(fn, *args):
+    """Выполняет fn в отдельном новом потоке.
+    soundcard, pycaw и WMI (яркость) по-разному инициализируют COM в потоке и мешают друг другу,
+    поэтому каждый вызов получает «чистый» поток."""
+    box = {}
+
+    def run():
+        try:
+            box["r"] = fn(*args)
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(30)
+    if "e" in box:
+        raise box["e"]
+    return box.get("r")
+
+
 def _com():
     """COM нужно инициализировать в каждом потоке, где работаем с pycaw."""
     if WIN:
@@ -407,7 +427,6 @@ class AudioStream:
 
     def _run(self):
         try:
-            _com()
             import numpy as np
             import soundcard as sc
             spk = sc.default_speaker()
@@ -555,19 +574,19 @@ async def handle(t, m, ws, conn):
         return {"t": "kill", **(await th(kill, m.get("name")))}
     if t == "vol_list":
         try:
-            return {"t": "vol", **(await th(vol_list))}
+            return {"t": "vol", **(await th(isolated, vol_list))}
         except Exception as e:
             return {"t": "vol", "error": f"Ошибка громкости: {e}"}
     if t == "vol_set":
         try:
-            await th(vol_set, m)
+            await th(isolated, vol_set, m)
         except Exception as e:
             print("vol_set:", e)
         return None
     if t == "bright_get":
-        return {"t": "bright", **(await th(brightness_get))}
+        return {"t": "bright", **(await th(isolated, brightness_get))}
     if t == "bright_set":
-        await th(brightness_set, m.get("v", 50))
+        await th(isolated, brightness_set, m.get("v", 50))
         return None
     if t == "timer_set":
         return {"t": "timer", **(await th(timer_set, m.get("min", 30), m.get("action", "shutdown")))}
