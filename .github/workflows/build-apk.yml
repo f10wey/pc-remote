@@ -94,6 +94,8 @@ jobs:
 
       - name: Smoke test
         shell: pwsh
+        env:
+          PYTHONUTF8: "1"
         run: |
           $ErrorActionPreference = "Stop"
           $app = "build/PC Remote"

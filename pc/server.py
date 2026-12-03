@@ -37,6 +37,13 @@ if FROZEN and not os.access(HERE, os.W_OK):  # папка только для ч
 if sys.stdout is None or sys.stderr is None:
     _log = open(HERE / "pcremote.log", "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = _log
+else:
+    # русские буквы не должны ронять программу при выводе в файл/консоль с другой кодировкой
+    for _s in (sys.stdout, sys.stderr):
+        try:
+            _s.reconfigure(errors="replace")
+        except Exception:
+            pass
 
 # На Windows включаем DPI-awareness до всего остального, чтобы координаты
 # мыши и скриншота совпадали при масштабировании 125%/150% и т.д.
