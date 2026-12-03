@@ -528,7 +528,14 @@ class Gamepad:
 
 
 def install_vgamepad():
-    """Ставит vgamepad (вместе с ним запускается установщик драйвера ViGEmBus)."""
+    """Ставит драйвер ViGEmBus. В exe-версии vgamepad уже встроен — запускаем установщик драйвера."""
+    if CTX.get("frozen"):
+        res = Path(CTX["res"])
+        found = sorted(res.rglob("ViGEmBus*.msi"), key=lambda p: "x64" not in p.name)
+        if not found:
+            return {"error": "Установщик драйвера не найден. Скачай ViGEmBus с github.com/nefarius/ViGEmBus/releases"}
+        os.startfile(str(found[0]))
+        return {"ok": True, "msg": "На ПК открылся установщик ViGEmBus — заверши его и перезапусти PC Remote."}
     r = subprocess.run([sys.executable, "-m", "pip", "install", "vgamepad"],
                        capture_output=True, text=True, creationflags=NO_WINDOW)
     if r.returncode != 0:

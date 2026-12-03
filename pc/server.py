@@ -24,9 +24,16 @@ import uuid
 import webbrowser
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)  # собран в PCRemote.exe (PyInstaller)
+# HERE — папка программы (рядом с exe или server.py): настройки, лог, cloudflared
+# RES  — встроенные файлы (index.html, app.js, …)
+HERE = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
+RES = Path(getattr(sys, "_MEIPASS", HERE))
+if FROZEN and not os.access(HERE, os.W_OK):  # папка только для чтения (например, Program Files)
+    HERE = Path(os.environ.get("APPDATA", str(Path.home()))) / "PC Remote"
+    HERE.mkdir(parents=True, exist_ok=True)
 
-# Под pythonw.exe (автозапуск без окна) stdout отсутствует — пишем лог в файл.
+# Под pythonw.exe / exe без консоли stdout отсутствует — пишем лог в файл.
 if sys.stdout is None or sys.stderr is None:
     _log = open(HERE / "pcremote.log", "a", encoding="utf-8", buffering=1)
     sys.stdout = sys.stderr = _log
@@ -108,7 +115,7 @@ def save_config(cfg):
 
 UPDATE_REPO = "f10wey/pc-remote"   # откуда брать обновления (GitHub Releases)
 try:
-    VERSION = int((HERE / "version.txt").read_text().strip())
+    VERSION = int((RES / "version.txt").read_text().strip())
 except (OSError, ValueError):
     VERSION = 0
 
@@ -468,7 +475,7 @@ async def ws_handler(request):
 
 
 async def index(request):
-    return web.FileResponse(HERE / "index.html", headers={"Cache-Control": "no-cache"})
+    return web.FileResponse(RES / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 STATIC_EXT = {".js": "application/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml"}
@@ -476,7 +483,7 @@ STATIC_EXT = {".js": "application/javascript", ".css": "text/css", ".png": "imag
 
 async def static(request):
     name = os.path.basename(request.match_info["name"])
-    path = HERE / name
+    path = RES / name
     if path.suffix not in STATIC_EXT or not path.is_file():
         raise web.HTTPNotFound()
     return web.FileResponse(path, headers={"Cache-Control": "no-cache", "Content-Type": STATIC_EXT[path.suffix]})
@@ -586,7 +593,8 @@ def check_update(apply=True):
         if latest <= VERSION:
             update_state["status"] = "Последняя версия"
             return
-        asset = next((a for a in rel.get("assets", []) if a["name"] == "pc-remote.zip"), None)
+        want = "PCRemote-Windows.zip" if FROZEN else "pc-remote.zip"
+        asset = next((a for a in rel.get("assets", []) if a["name"] == want), None)
         if not asset:
             return
         update_state["status"] = f"Найдена версия {latest}"
@@ -600,7 +608,38 @@ def check_update(apply=True):
         _update_lock.release()
 
 
+def apply_update_frozen(url):
+    """Обновление exe-версии: качаем архив, распаковываем во временную папку,
+    после выхода программы bat-файл копирует файлы на место и запускает её снова."""
+    import tempfile
+    import urllib.request
+    import zipfile
+    tmp = Path(tempfile.mkdtemp(prefix="pcremote_"))
+    zpath = tmp / "u.zip"
+    urllib.request.urlretrieve(url, zpath)
+    with zipfile.ZipFile(zpath) as z:
+        z.extractall(tmp / "x")
+    src = tmp / "x"
+    inner = [d for d in src.iterdir() if d.is_dir() and (d / "PCRemote.exe").exists()]
+    if inner:
+        src = inner[0]
+    if not (src / "PCRemote.exe").exists():
+        raise RuntimeError("в архиве нет PCRemote.exe")
+    bat = tmp / "update.bat"
+    bat.write_text(
+        "@echo off\r\n"
+        f"ping 127.0.0.1 -n 3 >nul\r\n"
+        f'robocopy "{src}" "{HERE}" /E /R:5 /W:1 /NFL /NDL /NJH /NJS /NP >nul\r\n'
+        f'start "" "{HERE / "PCRemote.exe"}" --wait-port\r\n'
+        f'rmdir /s /q "{tmp}"\r\n', encoding="oem", errors="replace")
+    subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x08000000 | 0x00000008)
+    print("[update] установка после выхода")
+    os._exit(0)
+
+
 def apply_update(url):
+    if FROZEN:
+        return apply_update_frozen(url)
     import shutil
     import tempfile
     import urllib.request
@@ -633,7 +672,8 @@ def apply_update(url):
 
 def restart():
     args = [a for a in sys.argv[1:] if a != "--wait-port"] + ["--wait-port"]
-    subprocess.Popen([sys.executable, str(HERE / "server.py")] + args, cwd=HERE,
+    cmd = [sys.executable] if FROZEN else [sys.executable, str(HERE / "server.py")]
+    subprocess.Popen(cmd + args, cwd=HERE,
                      creationflags=0x00000008 if sys.platform == "win32" else 0)
     os._exit(0)
 
@@ -691,6 +731,41 @@ async def serve(stop_event: asyncio.Event):
 
 TUNNEL = None
 TRAY_ICON = None
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def autostart_cmd():
+    if FROZEN:
+        return f'"{sys.executable}"'
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    return f'"{pyw if pyw.exists() else sys.executable}" "{HERE / "server.py"}"'
+
+
+def autostart_enabled():
+    if sys.platform != "win32":
+        return False
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+            winreg.QueryValueEx(k, "PCRemote")
+            return True
+    except OSError:
+        return False
+
+
+def set_autostart(on):
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
+        if on:
+            winreg.SetValueEx(k, "PCRemote", 0, winreg.REG_SZ, autostart_cmd())
+        else:
+            try:
+                winreg.DeleteValue(k, "PCRemote")
+            except OSError:
+                pass
+    if TRAY_ICON:
+        TRAY_ICON.update_menu()
 
 
 def on_tunnel_change(loop):
@@ -769,6 +844,8 @@ def run_tray(stop):
                          checked=lambda it: bool(CFG.get("remote"))),
         pystray.MenuItem(lambda it: f"   Интернет: {TUNNEL.status if TUNNEL else '—'}", lambda i, it: None,
                          enabled=False, visible=lambda it: bool(CFG.get("remote"))),
+        pystray.MenuItem("Запускать вместе с Windows", lambda i, it: set_autostart(not autostart_enabled()),
+                         checked=lambda it: autostart_enabled(), visible=sys.platform == "win32"),
         pystray.MenuItem("Открыть папку (config.json)", open_folder),
         pystray.MenuItem(f"Проверить обновления (v{VERSION})",
                          lambda i, it: threading.Thread(target=check_update, daemon=True).start()),
@@ -779,8 +856,36 @@ def run_tray(stop):
     TRAY_ICON.run()
 
 
+def message_box(text):
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, text, "PC Remote", 0x40)
+            return
+        except Exception:
+            pass
+    print(text)
+
+
+def cli_notify(args):
+    """PCRemote.exe --notify "Заголовок" "Текст" — уведомление на телефон."""
+    import urllib.request
+    args = args or ["Привет с ПК!"]
+    title, text = (args[0], " ".join(args[1:])) if len(args) > 1 else (NAME, args[0])
+    req = urllib.request.Request(f"http://127.0.0.1:{PORT}/api/notify?pin={PIN}",
+                                 data=json.dumps({"title": title, "text": text}).encode(),
+                                 headers={"Content-Type": "application/json"})
+    urllib.request.urlopen(req, timeout=5).read()
+
+
 def main():
-    features.setup(get_config=get_config, save_config=save_config, combo=combo, type_text=type_text,
+    if "--notify" in sys.argv:
+        try:
+            cli_notify(sys.argv[sys.argv.index("--notify") + 1:])
+        except Exception as e:
+            print("notify:", e)
+        return
+    features.setup(res=RES, frozen=FROZEN, get_config=get_config, save_config=save_config, combo=combo, type_text=type_text,
                    resolve_key=resolve_key, kb=kb, mouse=mouse, Button=Button)
     console = "--console" in sys.argv or not HAVE_TRAY
     if "--wait-port" in sys.argv:  # после обновления ждём, пока старый процесс освободит порт
@@ -789,7 +894,8 @@ def main():
                 break
             time.sleep(0.5)
     if port_busy():
-        print(f"Порт {PORT} занят — PC Remote, похоже, уже запущен.")
+        msg = f"PC Remote уже запущен (порт {PORT} занят). Значок — в трее у часов."
+        message_box(msg) if FROZEN else print(msg)
         return
 
     refresh_monitor()

@@ -1,7 +1,10 @@
 name: Build & Release
 
-# Каждый push в main: собирает APK и архив для ПК и публикует их как релиз v1.0.<номер сборки>.
-# Приложение и программа на ПК сами находят этот релиз и обновляются.
+# Каждый push в main собирает:
+#   PCRemote.apk          — приложение для Android
+#   pc-remote.zip         — программа для ПК (нужен свой Python; им же обновляются обе версии)
+#   PCRemote-Windows.zip  — то же самое, но со встроенным Python: распаковал и запустил
+# и публикует всё как релиз v1.0.<номер сборки>.
 on:
   push:
     branches: [main]
@@ -10,8 +13,11 @@ on:
 permissions:
   contents: write
 
+env:
+  PY_VERSION: "3.12.10"   # для этой версии на python.org есть встраиваемый (embeddable) архив
+
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -43,21 +49,94 @@ jobs:
 
       - name: Package
         run: |
-          cp android/app/build/outputs/apk/release/*.apk PCRemote.apk
+          mkdir out
+          cp android/app/build/outputs/apk/release/*.apk out/PCRemote.apk
           echo "${{ github.run_number }}" > pc/version.txt
-          (cd pc && zip -r ../pc-remote.zip . -x "config.json" "*.log" "qr.png" "__pycache__/*")
+          (cd pc && zip -r ../out/pc-remote.zip . -x "config.json" "*.log" "qr.png" "__pycache__/*" "bin/*")
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PCRemote
-          path: |
-            PCRemote.apk
-            pc-remote.zip
+          name: android
+          path: out/*
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PY_VERSION }}
+
+      - name: Build portable archive
+        shell: pwsh
+        env:
+          VGAMEPAD_SKIP_VIGEMBUS_INSTALL: "true"   # не запускать установщик драйвера на сборочной машине
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ env.PY_VERSION }}"
+          $app = "build/PC Remote"
+          New-Item -ItemType Directory -Force $app, out | Out-Null
+          Copy-Item pc/* $app -Recurse
+          "${{ github.run_number }}" | Out-File -Encoding ascii "$app/version.txt"
+
+          # встраиваемый Python
+          Invoke-WebRequest "https://www.python.org/ftp/python/$ver/python-$ver-embed-amd64.zip" -OutFile emb.zip
+          Expand-Archive emb.zip "$app/python"
+          $pth = Get-ChildItem "$app/python" -Filter "python*._pth" | Select-Object -First 1
+          $zipName = $pth.BaseName + ".zip"
+          # пути поиска модулей: стандартная библиотека, библиотеки, папка программы (..)
+          Set-Content -Encoding ascii $pth.FullName "$zipName`r`n.`r`nLib\site-packages`r`n..`r`nimport site"
+
+          # библиотеки (и pip — чтобы обновления могли доставлять новые библиотеки)
+          python -m pip install --upgrade pip
+          python -m pip install --no-warn-script-location --target "$app/python/Lib/site-packages" -r pc/requirements.txt vgamepad pip
+
+      - name: Smoke test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $app = "build/PC Remote"
+          & "$app/python/python.exe" -c "import aiohttp, pynput, mss, PIL, pystray, pyperclip, psutil, numpy, soundcard, pycaw.pycaw, comtypes, screen_brightness_control, qrcode, features, tunnel; print('imports ok')"
+          if ($LASTEXITCODE -ne 0) { throw "не все библиотеки импортируются" }
+          $p = Start-Process "$app/python/python.exe" -ArgumentList "`"$app/server.py`"", "--console", "--no-update" -PassThru -RedirectStandardOutput srv.log -RedirectStandardError srv.err
+          Start-Sleep -Seconds 10
+          try {
+            (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/info).Content
+            $h = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/
+            if ($h.Content -notmatch "PC Remote") { throw "index.html не отдаётся" }
+            $j = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/static/extra.js
+            if ($j.StatusCode -ne 200) { throw "extra.js не отдаётся" }
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Get-Content srv.log, srv.err -ErrorAction SilentlyContinue | Select-Object -Last 30
+          }
+          Remove-Item "$app/config.json", "$app/pcremote.log" -ErrorAction SilentlyContinue
+          Get-ChildItem $app -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+          Compress-Archive -Path $app -DestinationPath out/PCRemote-Windows.zip
+          "{0:N1} МБ" -f ((Get-Item out/PCRemote-Windows.zip).Length / 1MB)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          ls -la out
           git log -1 --pretty=%s > notes.txt
-          gh release create "v1.0.${{ github.run_number }}" PCRemote.apk pc-remote.zip \
+          gh release create "v1.0.${{ github.run_number }}" out/PCRemote.apk out/pc-remote.zip out/PCRemote-Windows.zip \
             --title "PC Remote 1.0.${{ github.run_number }}" --notes-file notes.txt --latest
